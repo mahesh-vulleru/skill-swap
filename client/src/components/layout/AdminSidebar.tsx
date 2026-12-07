@@ -121,12 +121,9 @@ export const AdminSidebar: React.FC = () => {
                 </div>
                 <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-purple-900/60 text-purple-300">Queue</span>
               </NavLink>
-              <NavLink to="/admin/settings" onClick={closeSidebar} className={pendingItemClass}>
-                <div className="flex items-center gap-3">
-                  <Settings className="w-4 h-4 text-purple-400" />
-                  <span>Platform Settings</span>
-                </div>
-                <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-purple-900/60 text-purple-300">Config</span>
+              <NavLink to="/admin/settings" onClick={closeSidebar} className={navItemClass}>
+                <Settings className="w-4 h-4 text-purple-400" />
+                <span>Platform Settings</span>
               </NavLink>
               <NavLink to="/admin/audit-logs" onClick={closeSidebar} className={pendingItemClass}>
                 <div className="flex items-center gap-3">

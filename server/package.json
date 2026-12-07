@@ -14,7 +14,8 @@
     "test:availability": "tsx --test src/test/availabilityService.test.ts",
     "test:conflicts": "tsx --test src/test/sessionConflicts.test.ts",
     "test:reports": "tsx --test src/test/report.test.ts",
-    "test:ledger": "tsx --test src/test/atomicCreditLedger.test.ts"
+    "test:ledger": "tsx --test src/test/atomicCreditLedger.test.ts",
+    "test:settings": "tsx --test src/test/settings.test.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
