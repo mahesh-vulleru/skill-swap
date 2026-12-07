@@ -13,6 +13,7 @@ import {
   AlertCircle,
   RefreshCw,
   Bell,
+  ArrowLeftRight,
 } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { Card } from '../../components/common/Card';
@@ -24,7 +25,7 @@ import { EmptyState } from '../../components/common/EmptyState';
 import { Breadcrumbs } from '../../components/common/Breadcrumbs';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../services/api';
-import { ISession, IMatchResult, INotification } from '../../types';
+import { ISession, IMatchResult, INotification, IExchangeRequest } from '../../types';
 
 interface CreditSummary {
   balance: number;
@@ -42,6 +43,8 @@ export const DashboardPage: React.FC = () => {
   const [matches, setMatches] = useState<IMatchResult[]>([]);
   const [recentActivity, setRecentActivity] = useState<INotification[]>([]);
   const [unreadActivityCount, setUnreadActivityCount] = useState(0);
+  const [activeExchanges, setActiveExchanges] = useState<IExchangeRequest[]>([]);
+  const [activeExchangesTotal, setActiveExchangesTotal] = useState(0);
   const [creditSummary, setCreditSummary] = useState<CreditSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [retrying, setRetrying] = useState(false);
@@ -57,11 +60,12 @@ export const DashboardPage: React.FC = () => {
     setError(null);
 
     try {
-      const [sessResult, matchResult, creditsResult, notificationsResult] = await Promise.allSettled([
+      const [sessResult, matchResult, creditsResult, notificationsResult, exchangesResult] = await Promise.allSettled([
         api.get('/sessions?status=upcoming'),
         api.get('/matches'),
         api.get('/credits/balance'),
         api.get('/notifications'),
+        api.get('/exchanges'),
       ]);
 
       if (!isMountedRef.current) return;
@@ -115,6 +119,19 @@ export const DashboardPage: React.FC = () => {
         setUnreadActivityCount(unread);
       } else {
         failedSections.push('recent activity');
+      }
+
+      if (exchangesResult.status === 'fulfilled' && exchangesResult.value.data?.success) {
+        const exchangesList: IExchangeRequest[] = Array.isArray(exchangesResult.value.data.exchanges)
+          ? exchangesResult.value.data.exchanges
+          : [];
+        const activeList = exchangesList.filter(
+          (ex) => ex.status === 'pending' || ex.status === 'accepted'
+        );
+        setActiveExchangesTotal(activeList.length);
+        setActiveExchanges(activeList.slice(0, 3));
+      } else {
+        failedSections.push('active exchanges');
       }
 
       if (failedSections.length > 0) {
@@ -533,6 +550,66 @@ export const DashboardPage: React.FC = () => {
                       </a>
                     </div>
                   ))
+                )}
+              </div>
+            </Card>
+
+            {/* Active Exchanges Widget */}
+            <Card>
+              <div className="flex items-center justify-between pb-3 border-b border-stone-100">
+                <h3 className="text-base font-bold text-stone-900 flex items-center gap-2">
+                  <ArrowLeftRight className="w-4 h-4 text-forest-700" />
+                  Active Exchanges
+                </h3>
+                <Link to="/exchange-requests" className="text-xs font-bold text-forest-700 hover:underline">
+                  All ({activeExchangesTotal})
+                </Link>
+              </div>
+
+              <div className="mt-4 space-y-3">
+                {loading ? (
+                  <div className="space-y-3">
+                    <div className="h-16 bg-stone-100 rounded-xl animate-pulse" />
+                    <div className="h-16 bg-stone-100 rounded-xl animate-pulse" />
+                  </div>
+                ) : activeExchanges.length === 0 ? (
+                  <div className="p-5 text-center text-xs text-stone-400 bg-stone-50 rounded-xl space-y-2">
+                    <p>No active skill exchanges right now.</p>
+                    <Link to="/matches" className="inline-block font-bold text-forest-700 hover:underline">
+                      Find a Swap Partner →
+                    </Link>
+                  </div>
+                ) : (
+                  activeExchanges.map((exchange) => {
+                    const isSender = exchange.sender?._id === user?._id;
+                    const partnerName = isSender
+                      ? exchange.receiver?.name || 'Swap Partner'
+                      : exchange.sender?.name || 'Swap Partner';
+                    return (
+                      <Link
+                        key={exchange._id}
+                        to="/exchange-requests"
+                        className="block p-3.5 rounded-xl border border-stone-200 bg-white hover:border-forest-600/50 shadow-xs transition-colors"
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <span className="text-xs font-bold text-stone-900 truncate">
+                            {partnerName}
+                          </span>
+                          <Badge
+                            variant={exchange.status === 'accepted' ? 'emerald' : 'amber'}
+                            size="sm"
+                          >
+                            {exchange.status}
+                          </Badge>
+                        </div>
+                        <p className="text-[11px] text-stone-600 truncate">
+                          <span className="font-semibold text-forest-700">{exchange.skillOffered}</span>
+                          {' ⇄ '}
+                          <span className="font-semibold text-action">{exchange.skillWanted}</span>
+                        </p>
+                      </Link>
+                    );
+                  })
                 )}
               </div>
             </Card>
