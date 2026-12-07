@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Sparkles,
@@ -10,6 +10,8 @@ import {
   Video,
   Plus,
   Star,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { Card } from '../../components/common/Card';
@@ -28,38 +30,76 @@ export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
 
   const [upcomingSessions, setUpcomingSessions] = useState<ISession[]>([]);
+  const [upcomingSessionsTotal, setUpcomingSessionsTotal] = useState(0);
   const [matches, setMatches] = useState<IMatchResult[]>([]);
   const [loading, setLoading] = useState(true);
+  const [retrying, setRetrying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const isMountedRef = useRef(true);
+
+  const fetchDashboardData = useCallback(async (isRetry = false) => {
+    if (isRetry) {
+      setRetrying(true);
+    } else {
+      setLoading(true);
+    }
+    setError(null);
+
+    try {
+      const [sessResult, matchResult] = await Promise.allSettled([
+        api.get('/sessions?status=upcoming'),
+        api.get('/matches'),
+      ]);
+
+      if (!isMountedRef.current) return;
+
+      const failedSections: string[] = [];
+
+      if (sessResult.status === 'fulfilled' && sessResult.value.data?.success) {
+        const sessionsList = Array.isArray(sessResult.value.data.sessions)
+          ? sessResult.value.data.sessions
+          : [];
+        const totalCount =
+          typeof sessResult.value.data.count === 'number'
+            ? sessResult.value.data.count
+            : sessionsList.length;
+        setUpcomingSessions(sessionsList.slice(0, 3));
+        setUpcomingSessionsTotal(totalCount);
+      } else {
+        failedSections.push('upcoming sessions');
+      }
+
+      if (matchResult.status === 'fulfilled' && matchResult.value.data?.success) {
+        const matchesList = Array.isArray(matchResult.value.data.matches)
+          ? matchResult.value.data.matches
+          : [];
+        setMatches(matchesList.slice(0, 4));
+      } else {
+        failedSections.push('recommended partners');
+      }
+
+      if (failedSections.length > 0) {
+        setError(`Could not load ${failedSections.join(' and ')}. Please try again.`);
+      }
+    } catch (err: any) {
+      if (isMountedRef.current) {
+        setError(err?.message || 'Unable to load dashboard data. Please try again.');
+      }
+    } finally {
+      if (isMountedRef.current) {
+        setLoading(false);
+        setRetrying(false);
+      }
+    }
+  }, []);
 
   useEffect(() => {
-    let isMounted = true;
-    const fetchDashboardData = async () => {
-      try {
-        const [sessRes, matchRes] = await Promise.all([
-          api.get('/sessions?status=upcoming'),
-          api.get('/matches'),
-        ]);
-
-        if (isMounted) {
-          if (sessRes.data?.success) {
-            setUpcomingSessions(sessRes.data.sessions.slice(0, 3));
-          }
-          if (matchRes.data?.success) {
-            setMatches(matchRes.data.matches.slice(0, 4));
-          }
-        }
-      } catch (err) {
-        console.error('Error fetching dashboard data:', err);
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    };
-
+    isMountedRef.current = true;
     fetchDashboardData();
     return () => {
-      isMounted = false;
+      isMountedRef.current = false;
     };
-  }, []);
+  }, [fetchDashboardData]);
 
   return (
     <div className="min-h-screen bg-cream-100 flex flex-col">
@@ -70,6 +110,27 @@ export const DashboardPage: React.FC = () => {
 
       <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6 sm:space-y-8">
         <Breadcrumbs items={[{ label: 'Dashboard' }]} />
+
+        {error && (
+          <div
+            role="alert"
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-rose-900"
+          >
+            <div className="flex items-center gap-2.5 text-xs sm:text-sm font-medium">
+              <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0" />
+              <span>{error}</span>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              isLoading={retrying}
+              leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+              onClick={() => fetchDashboardData(true)}
+            >
+              Retry
+            </Button>
+          </div>
+        )}
 
         {/* Welcome Banner Card */}
         <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-r from-forest-800 to-forest-600 text-white p-6 sm:p-8 shadow-elevated border border-forest-700/50">
@@ -134,7 +195,7 @@ export const DashboardPage: React.FC = () => {
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-stone-500 uppercase tracking-wide truncate">Upcoming Sessions</p>
                 <div className="text-2xl font-extrabold text-stone-900 font-['Plus_Jakarta_Sans']">
-                  {upcomingSessions.length}
+                  {upcomingSessionsTotal}
                 </div>
                 <Link to="/my-sessions" className="text-[11px] font-bold text-forest-700 hover:underline mt-0.5 inline-block">
                   View Schedule →
@@ -332,7 +393,7 @@ export const DashboardPage: React.FC = () => {
               <div className="flex items-center justify-between pb-3 border-b border-stone-100">
                 <h3 className="text-base font-bold text-stone-900">Upcoming Sessions</h3>
                 <Link to="/my-sessions" className="text-xs font-bold text-forest-700 hover:underline">
-                  All ({upcomingSessions.length})
+                  All ({upcomingSessionsTotal})
                 </Link>
               </div>
 
