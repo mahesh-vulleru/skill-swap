@@ -25,6 +25,12 @@ import { useToast } from '../../context/ToastContext';
 import { api } from '../../services/api';
 import { IReview } from '../../types';
 import {
+  PROFILE_LIMITS,
+  ProfileFieldErrors,
+  extractApiErrorMessage,
+  validateProfileDetails,
+} from '../../utils/profileValidation';
+import {
   SKILL_LIMITS,
   getSkillApiError,
   validateSkillEntry,
@@ -47,6 +53,9 @@ export const ProfilePage: React.FC = () => {
   const [bio, setBio] = useState(user?.bio || '');
   const [location, setLocation] = useState(user?.location || '');
   const [availability, setAvailability] = useState(user?.availability || '');
+  const [profileErrors, setProfileErrors] = useState<ProfileFieldErrors>({});
+  const [profileApiError, setProfileApiError] = useState<string | null>(null);
+  const [savingProfile, setSavingProfile] = useState(false);
 
   // Add skill form state
   const [newSkillName, setNewSkillName] = useState('');
@@ -71,14 +80,43 @@ export const ProfilePage: React.FC = () => {
     }
   }, [user]);
 
+  const openEditModal = () => {
+    if (user) {
+      setName(user.name || '');
+      setBio(user.bio || '');
+      setLocation(user.location || '');
+      setAvailability(user.availability || '');
+    }
+    setProfileErrors({});
+    setProfileApiError(null);
+    setIsEditModalOpen(true);
+  };
+
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingProfile) return;
+
+    const validation = validateProfileDetails({ name, bio, location, availability });
+    if (!validation.valid) {
+      setProfileErrors(validation.errors);
+      setProfileApiError(null);
+      return;
+    }
+
+    setProfileErrors({});
+    setProfileApiError(null);
+    setSavingProfile(true);
+
     try {
-      await updateUserProfile({ name, bio, location, availability });
+      await updateUserProfile(validation.sanitized);
       success('Profile details updated successfully!');
       setIsEditModalOpen(false);
-    } catch {
-      toastError('Failed to update profile.');
+    } catch (err) {
+      const msg = extractApiErrorMessage(err, 'Failed to update profile.');
+      setProfileApiError(msg);
+      toastError(msg);
+    } finally {
+      setSavingProfile(false);
     }
   };
 
@@ -178,7 +216,7 @@ export const ProfilePage: React.FC = () => {
                 variant="outline"
                 size="sm"
                 className="bg-white/90 backdrop-blur-md shadow-sm"
-                onClick={() => setIsEditModalOpen(true)}
+                onClick={openEditModal}
                 leftIcon={<Edit3 className="w-3.5 h-3.5" />}
               >
                 Edit Profile
@@ -398,40 +436,92 @@ export const ProfilePage: React.FC = () => {
       </div>
 
       {/* Edit Profile Modal */}
-      <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} title="Edit Profile Details">
-        <form onSubmit={handleUpdateProfile} className="space-y-4">
+      <Modal
+        isOpen={isEditModalOpen}
+        onClose={() => {
+          setIsEditModalOpen(false);
+          setProfileErrors({});
+          setProfileApiError(null);
+        }}
+        title="Edit Profile Details"
+      >
+        <form onSubmit={handleUpdateProfile} noValidate className="space-y-4">
+          {profileApiError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
+            >
+              {profileApiError}
+            </div>
+          )}
           <Input
             label="Full Name"
             type="text"
             required
+            maxLength={PROFILE_LIMITS.NAME_MAX}
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            error={profileErrors.name}
+            aria-invalid={Boolean(profileErrors.name)}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (profileErrors.name) setProfileErrors((prev) => ({ ...prev, name: undefined }));
+            }}
           />
           <Input
             label="Location"
             type="text"
+            maxLength={PROFILE_LIMITS.LOCATION_MAX}
             placeholder="e.g. San Francisco, CA"
             value={location}
-            onChange={(e) => setLocation(e.target.value)}
+            error={profileErrors.location}
+            aria-invalid={Boolean(profileErrors.location)}
+            onChange={(e) => {
+              setLocation(e.target.value);
+              if (profileErrors.location) setProfileErrors((prev) => ({ ...prev, location: undefined }));
+            }}
           />
           <Input
             label="Availability Schedule"
             type="text"
+            required
+            maxLength={PROFILE_LIMITS.AVAILABILITY_MAX}
             placeholder="e.g. Weekday evenings, Weekends"
             value={availability}
-            onChange={(e) => setAvailability(e.target.value)}
+            error={profileErrors.availability}
+            aria-invalid={Boolean(profileErrors.availability)}
+            onChange={(e) => {
+              setAvailability(e.target.value);
+              if (profileErrors.availability) setProfileErrors((prev) => ({ ...prev, availability: undefined }));
+            }}
           />
           <Textarea
             label="Bio / Expertise Statement"
             rows={3}
+            showCount
+            maxLength={PROFILE_LIMITS.BIO_MAX}
+            helperText={`Share your learning goals and mentoring strengths (up to ${PROFILE_LIMITS.BIO_MAX} characters).`}
             value={bio}
-            onChange={(e) => setBio(e.target.value)}
+            error={profileErrors.bio}
+            aria-invalid={Boolean(profileErrors.bio)}
+            onChange={(e) => {
+              setBio(e.target.value);
+              if (profileErrors.bio) setProfileErrors((prev) => ({ ...prev, bio: undefined }));
+            }}
           />
           <div className="pt-2 flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={() => setIsEditModalOpen(false)}>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={savingProfile}
+              onClick={() => {
+                setIsEditModalOpen(false);
+                setProfileErrors({});
+                setProfileApiError(null);
+              }}
+            >
               Cancel
             </Button>
-            <Button type="submit" variant="primary">
+            <Button type="submit" variant="primary" isLoading={savingProfile}>
               Save Changes
             </Button>
           </div>
