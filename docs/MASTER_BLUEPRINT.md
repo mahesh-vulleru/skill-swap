@@ -1,8 +1,7 @@
 # SkillSwap – Knowledge Exchange Network: Master Architecture Blueprint
 
-**Document Version:** 3.0  
-**Status:** Phase 01–03 Completed | Phase 04–06 Planned  
-**Project Path:** `D:\EQI_git_projects\SkillSwap`  
+**Document Version:** 4.0  
+**Status:** Phases 1–3 & Core Phase 4 Admin (Reports / Settings) Implemented | Audit Logs & Phases 5–6 Planned  
 **Repository:** `https://github.com/mahesh-vulleru/skill-swap`  
 
 ---
@@ -11,6 +10,7 @@
 
 **SkillSwap** is a peer-to-peer knowledge exchange platform designed as a modern educational SaaS application. Rather than trading money, members trade time and expertise in a reciprocal credit-banking economy.
 
+- **Welcome Grant:** 30 Welcome Credits upon registration (default, configurable via `PlatformSettings`).
 - **Core Metric:** 1 Hour of Teaching = 10 Credits Earned (+15 Reputation Points).
 - **Core Incentive:** Writing Verified Reviews = +2 Reviewer Bonus Credits.
 - **Credit Utility:** Credits are spent to unlock premium visibility, verified badges, and priority search placement.
@@ -97,38 +97,34 @@ flowchart TD
 - Fully responsive across desktop (1440px), laptop (1024px), tablet (768px), and mobile (390px) with off-canvas sidebar drawer.
 - Zero intrusive native browser `alert()` or `window.confirm()` popups (replaced with accessible custom dialogs).
 
-### C. Phase 3: Dashboard Separation & Complete Workflow Integration (Completed)
-- **Portal Separation:**
-  - **User Portal (`AppLayout` + `Sidebar`):** 10 pure learning and exchange modules.
-  - **Admin Portal (`AdminLayout` + `AdminSidebar`):** 6 governance modules.
-  - **Context Switcher:** Exclusive toggle buttons for administrators to transition between portals.
-- **Hardened Business Guardrails:**
+### C. Phase 3 & Hardening: Strict Role Isolation, Matching, Conflicts & Atomic Ledger (Implemented)
+- **Strict Portal Role Isolation (No Admin Context Switcher):**
+  - **Learner Portal (`AppLayout` + `Sidebar`):** `/learner/dashboard` (`learner` and `learner_mentor` only) plus shared learning/exchange modules.
+  - **Mentor Portal (`AppLayout` + `Sidebar`):** `/mentor/dashboard` (`mentor` only) plus shared teaching/exchange modules.
+  - **Admin Portal (`AdminLayout` + `AdminSidebar`):** `/admin/*` (`admin` only). Administrators are strictly confined to the Admin Portal via `ProtectedUserRoute` and `RoleRoute`—there is no context switcher into user/mentor/learner portals, and `/dashboard` redirects strictly by role.
+- **Hardened Business Guardrails & Concurrency Controls:**
   - Blocked self-exchanges, self-scheduling, self-reviews, and self-messages.
-  - Blocked duplicate pending exchange requests.
-  - Enforced that only the intended recipient can accept/decline exchange proposals.
-  - Enforced that only session participants can update session statuses.
-  - Blocked re-completing sessions to prevent duplicate credit awards.
-  - Blocked duplicate reviews for the same completed session.
+  - Blocked duplicate pending exchange requests and non-recipient accept/reject actions.
+  - **Session Conflict Prevention (`sessionBookingService.ts`):** Prevents overlapping active (`upcoming`/`ongoing`) sessions for **both** mentor and learner regardless of `exchangeId`, returning HTTP `409 Conflict` (`SESSION_CONFLICT`).
+  - **Atomic & Idempotent Credit Ledger (`creditLedgerService.ts`):** Conditional `Session` status transition (`upcoming|ongoing` → `completed`), atomic credit/reputation updates, and partial unique indexes on `CreditTransaction` (`(referenceId, type, user)` and `idempotencyKey`) prevent duplicate rewards or overspending under concurrent retries.
+  - **MongoDB Replica-Set Requirement:** Multi-document ACID transactions (`mongoose.startSession()` + `withTransaction`) require MongoDB running as a replica set (e.g., MongoDB Atlas or local `rs.initiate()`). On standalone `mongod` instances, operations automatically fall back to sorted per-participant/per-resource locks, partial unique indexes, and reverse-ordered compensation rollbacks.
+  - **Weighted Reciprocal Matching (`matchingService.ts`):** Scores matches deterministically (50% reciprocal skill fit, 25% category relevance, 15% reputation, 10% availability) with `optionalAuthenticate` on `GET /api/matches`.
 - **Closed-Loop Workflow Connections:**
   - `Matches` / `Exchanges` $\rightarrow$ `Chat/:userId` (automatic partner selection).
   - `Exchanges` $\rightarrow$ `Schedule` (auto pre-populates partner and skill).
   - `My Sessions` (Completed) $\rightarrow$ `Reviews` (auto pre-populates partner, skill, and session ID).
   - Review submission awards +2 reviewer credits and updates partner's community rating.
-- **46/46 Automated Tests Passing:** 24 Foundation + 22 Phase 3 Workflow Integration tests.
 
 ---
 
 ## 4. Complete Module & Feature Matrix
 
-### User Dashboard Portal (10 Modules)
+### User Dashboard Portal (Role-Isolated Dashboards & Modules)
 ```
-User Dashboard Portal
-├── 1. Overview Dashboard (/dashboard)
-│   ├── Learning Streak Counter
-│   ├── Credit Balance Widget
-│   ├── Skills Offered & Wanted Summary
-│   ├── Recommended Partners Widget (with compatibility score)
-│   └── Upcoming Sessions Agenda
+User Dashboard Portal (Strict Role Isolation: /dashboard redirects by role)
+├── 1. Role Dashboards (/learner/dashboard, /mentor/dashboard)
+│   ├── Learner Hub (/learner/dashboard: Active Mentors, Learning Hours, Credits, Target Skills, Matches, Sessions)
+│   └── Mentor Hub (/mentor/dashboard: Students Mentored, Teaching Hours, Credits, Rating, Curriculum, Inquiries, Sessions)
 ├── 2. Profile & Skills (/profile)
 │   ├── Public Bio & Geographic Location
 │   ├── Availability Schedule
@@ -194,15 +190,15 @@ Administrative Portal
 │   ├── Category Popularity Distribution Breakdown
 │   ├── Exchange Completion Conversion Funnel
 │   └── Monthly Active User & Swap Velocity Recharts
-├── 4. Moderation & Dispute Queue (/admin/moderation) [Phase 4]
-│   ├── Flagged Chat Content Review
-│   ├── Disputed Session Claims & Resolution
-│   └── Automatic Penalty Enforcement
-├── 5. Platform Configuration (/admin/settings) [Phase 4]
-│   ├── Credit Economy Constants (Session Award, Review Bonus)
-│   ├── Platform Maintenance Mode Toggle
-│   └── SMTP / Email Gateway Configuration
-└── 6. Security Audit Logs (/admin/audit-logs) [Phase 4]
+├── 4. Moderation & Dispute Queue (/admin/moderation) [Implemented]
+│   ├── User, Session & Message Report Queue (/api/admin/reports, /api/reports)
+│   ├── Status Transitions (Pending -> Under Review -> Resolved / Dismissed)
+│   └── Mandatory Resolution Notes & Reviewer Tracking
+├── 5. Platform Configuration (/admin/settings) [Implemented]
+│   ├── Credit Economy Constants (Welcome Credits, Session Award, Review Bonus)
+│   ├── Default Meeting Mode & Platform Maintenance Mode Toggle
+│   └── Persistent MongoDB Settings (PlatformSettings)
+└── 6. Security Audit Logs (/admin/audit-logs) [Phase 4 - Planned]
     ├── Immutable Administrative Event Ledger
     ├── IP Telemetry & Sign-in Audit Trail
     └── Permission Modification History
@@ -210,16 +206,13 @@ Administrative Portal
 
 ---
 
-## 5. What Is Remaining (Phases 4–6 Roadmap)
+## 5. What Is Remaining (Roadmap)
 
 ```mermaid
 flowchart TD
-    subgraph Phase 04 [Phase 04: Advanced Match Engine & Admin Backend]
-        P4_1["Backend for Moderation Queue (/api/admin/moderation)"]
-        P4_2["Backend for System Settings (/api/admin/settings)"]
-        P4_3["Backend for Immutable Audit Logs (/api/admin/audit-logs)"]
-        P4_4["Vectorized Cosine Similarity Matching Algorithm"]
-        P4_5["Timezone-Aware Mutual Availability Calendar"]
+    subgraph Phase 04 [Phase 04: Audit Logs & Live Analytics]
+        P4_1["Persistent AuditLog Model & /api/admin/audit-logs"]
+        P4_2["Live MongoDB Aggregations for Platform Analytics"]
     end
 
     subgraph Phase 05 [Phase 05: Real-Time Multimedia Collaboration]
@@ -239,32 +232,13 @@ flowchart TD
 ```
 
 ### Breakdown of Remaining Work:
-1. **Phase 4 – Administrative Backend & Advanced Recommendation:**
-   - **Moderation Backend:** Create `Report` model and controllers for handling flagged messages and disputed sessions.
-   - **Platform Settings Backend:** Create `PlatformConfig` model to allow dynamic credit economy adjustments without code deploys.
-   - **Audit Log Backend:** Create `AuditLog` model recording every admin status change, role change, and deletion.
-   - **Enhanced Matching:** Calculate match affinity using multi-skill weighting and timezone overlap.
+1. **Phase 4 Remaining Items:**
+   - **Audit Log Persistence:** Create `AuditLog` model and `/api/admin/audit-logs` endpoint to persist admin status, role, moderation, and settings actions.
+   - **Live Platform Analytics Aggregations:** Replace remaining static monthly/category placeholders in `/api/analytics/platform`.
 2. **Phase 5 – Real-Time Multimedia:**
    - Embed WebRTC video directly into `/my-sessions` so users don't need external Google Meet links.
-   - Add a collaborative code scratchpad during live sessions.
+   - Add a collaborative code scratchpad and chat file attachments.
 3. **Phase 6 – Production Deployment:**
    - Containerize client and server via Docker Compose.
-   - Setup GitHub Actions running the 46 automated tests on every push.
-   - SSL/TLS certification, rate limiting, and Redis session caching.
-
----
-
-## 6. What Changes Are Needed Right Now?
-
-### A. Code & Workflow Assessment: Is Anything Broken?
-- **Workflow Integrity:** **NO changes needed.** The 10-step user flow and admin governance are operating with 100% test passing rates.
-- **UI & Design:** **NO changes needed.** The responsive layouts, design tokens, modals, and toasts adhere strictly to the project moodboard and SaaS standards.
-- **Database & Business Logic:** **NO changes needed.** All guardrails (preventing self-swaps, duplicate requests, non-recipient acceptance, and unauthorized status modifications) are actively enforced.
-
-### B. Immediate Operational Actions Required:
-1. **Git Commit:** Stage all modified controllers, pages, and documentation on branch `feat/dashboard-workflow-integration`.
-2. **Git Push:** Push the branch to `origin/feat/dashboard-workflow-integration`.
-3. **Open Pull Request:** Open PR targeting `develop` titled:  
-   `feat(phase-03): separate dashboards and integrate complete user and admin workflows`.
-4. **Transition to Phase 4:** Proceed to implementing backend persistence for the 3 scaffolded admin tools and advanced matching.
+   - Enforce rate limiting, TLS, and Redis session/match caching in production.
 
