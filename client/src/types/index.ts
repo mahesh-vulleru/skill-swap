@@ -153,3 +153,38 @@ export interface IAnalyticsData {
   topSkills: ISkill[];
 }
 
+export type ReportTargetType = 'user' | 'session' | 'message';
+export type ReportReason =
+  | 'harassment'
+  | 'spam'
+  | 'inappropriate_content'
+  | 'no_show'
+  | 'scam'
+  | 'safety_concern'
+  | 'other';
+export type ReportStatus = 'pending' | 'under_review' | 'resolved' | 'dismissed';
+
+export interface IReport {
+  _id: string;
+  reporter: Pick<IUser, '_id' | 'name' | 'email' | 'avatar' | 'role'> | string;
+  targetType: ReportTargetType;
+  targetId: string;
+  reportedUser?: Pick<IUser, '_id' | 'name' | 'email' | 'avatar' | 'role' | 'status'> | string;
+  reason: ReportReason;
+  details: string;
+  status: ReportStatus;
+  resolutionNotes: string;
+  reviewedBy?: Pick<IUser, '_id' | 'name' | 'email' | 'role'> | string;
+  resolvedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface IReportCounts {
+  pending: number;
+  under_review: number;
+  resolved: number;
+  dismissed: number;
+  total: number;
+}
+

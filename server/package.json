@@ -12,7 +12,8 @@
     "test:foundation": "tsx src/test/foundationTest.ts",
     "test:matching": "tsx --test src/test/matchingService.test.ts",
     "test:availability": "tsx --test src/test/availabilityService.test.ts",
-    "test:conflicts": "tsx --test src/test/sessionConflicts.test.ts"
+    "test:conflicts": "tsx --test src/test/sessionConflicts.test.ts",
+    "test:reports": "tsx --test src/test/report.test.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
