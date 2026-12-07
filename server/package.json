@@ -13,6 +13,7 @@
     "test:matching": "tsx --test src/test/matchingService.test.ts",
     "test:availability": "tsx --test src/test/availabilityService.test.ts",
     "test:conflicts": "tsx --test src/test/sessionConflicts.test.ts",
+    "test:reports": "tsx --test src/test/report.test.ts",
     "test:ledger": "tsx --test src/test/atomicCreditLedger.test.ts"
   },
   "dependencies": {
