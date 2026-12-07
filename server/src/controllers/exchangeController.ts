@@ -1,7 +1,7 @@
 import { Response } from 'express';
 import { ExchangeRequest } from '../models/ExchangeRequest';
-import { Notification } from '../models/Notification';
 import { AuthRequest } from '../middleware/authMiddleware';
+import { createAndEmitNotification } from '../services/notificationService';
 
 export const getExchanges = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -59,8 +59,8 @@ export const createExchange = async (req: AuthRequest, res: Response): Promise<v
       status: 'pending',
     });
 
-    // Notify receiver
-    await Notification.create({
+    // Notify receiver (non-blocking)
+    await createAndEmitNotification({
       user: receiverId,
       title: 'New Skill Exchange Request',
       message: `${req.user?.name || 'A user'} wants to exchange '${skillOffered}' for your '${skillWanted}'!`,
@@ -134,9 +134,9 @@ export const updateExchangeStatus = async (req: AuthRequest, res: Response): Pro
     exchange.status = status;
     await exchange.save();
 
-    // Create notification for the other participant
+    // Create notification for the other participant (non-blocking)
     const notifyTarget = currentUserId === senderId ? receiverId : senderId;
-    await Notification.create({
+    await createAndEmitNotification({
       user: notifyTarget,
       title: `Exchange Request ${status.toUpperCase()}`,
       message: `The exchange request for '${exchange.skillWanted}' was marked as ${status}.`,

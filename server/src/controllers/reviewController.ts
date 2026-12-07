@@ -3,6 +3,7 @@ import { Review } from '../models/Review';
 import { User } from '../models/User';
 import { CreditTransaction } from '../models/CreditTransaction';
 import { AuthRequest } from '../middleware/authMiddleware';
+import { createAndEmitNotification } from '../services/notificationService';
 
 export const getReviewsForUser = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -74,6 +75,25 @@ export const createReview = async (req: AuthRequest, res: Response): Promise<voi
         type: 'bonus',
         description: `Review bonus for evaluating session partner`,
         referenceId: review._id.toString(),
+      });
+    }
+
+    // Notify reviewee and reviewer (non-blocking)
+    await createAndEmitNotification({
+      user: revieweeId,
+      title: `New ${Number(rating)}-Star Review`,
+      message: `${req.user?.name || 'A peer'} left a review for your '${skillSwapped || 'Skill Exchange'}' session.`,
+      type: 'review_received',
+      link: '/reviews',
+    });
+
+    if (reviewerId) {
+      await createAndEmitNotification({
+        user: reviewerId,
+        title: 'Review Bonus (+2 Credits)',
+        message: 'You earned +2 bonus credits for submitting a verified peer review!',
+        type: 'credits_awarded',
+        link: '/credits',
       });
     }
 

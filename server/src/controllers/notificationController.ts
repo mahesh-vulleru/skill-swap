@@ -16,14 +16,18 @@ export const getNotifications = async (req: AuthRequest, res: Response): Promise
 
 export const markAsRead = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { id } = req.params;
+    const rawId = req.params.id;
+    const id = Array.isArray(rawId) ? rawId[0] : rawId;
     if (id === 'all') {
       await Notification.updateMany({ user: req.user?._id }, { $set: { read: true } });
       res.status(200).json({ success: true, message: 'All notifications marked as read.' });
       return;
     }
 
-    await Notification.findByIdAndUpdate(id, { $set: { read: true } });
+    await Notification.findOneAndUpdate(
+      { _id: id, user: req.user?._id },
+      { $set: { read: true } }
+    );
     res.status(200).json({ success: true, message: 'Notification marked as read.' });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message || 'Error updating notification.' });

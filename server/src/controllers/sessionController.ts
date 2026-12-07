@@ -1,8 +1,8 @@
 import { Response } from 'express';
 import { Session } from '../models/Session';
 import { User } from '../models/User';
-import { Notification } from '../models/Notification';
 import { AuthRequest } from '../middleware/authMiddleware';
+import { createAndEmitNotification } from '../services/notificationService';
 import {
   completeSessionAtomically,
   LedgerError,
@@ -142,8 +142,8 @@ export const createSession = async (req: AuthRequest, res: Response): Promise<vo
       exchangeId: exchangeId || undefined,
     });
 
-    // Notify partner
-    await Notification.create({
+    // Notify partner (non-blocking)
+    await createAndEmitNotification({
       user: partnerId,
       title: 'New Session Scheduled',
       message: `${req.user?.name || 'A partner'} scheduled a '${skill}' session for ${date} at ${time} (${sessionTimezone}).`,
@@ -196,25 +196,21 @@ export const updateSessionStatus = async (req: AuthRequest, res: Response): Prom
       });
 
       // Notify participants non-fatally after the atomic ledger commit succeeds
-      try {
-        await Notification.create({
-          user: completedSession.mentor,
-          title: 'Session Completed (+10 Credits)',
-          message: `You earned 10 credits for completing your mentorship session on '${completedSession.skill}'!`,
-          type: 'session_completed',
-          link: '/credits',
-        });
+      await createAndEmitNotification({
+        user: completedSession.mentor,
+        title: 'Session Completed (+10 Credits)',
+        message: `You earned 10 credits for completing your mentorship session on '${completedSession.skill}'!`,
+        type: 'session_completed',
+        link: '/credits',
+      });
 
-        await Notification.create({
-          user: completedSession.learner,
-          title: 'Session Completed',
-          message: `Your learning session on '${completedSession.skill}' is marked completed. Leave a review for your mentor!`,
-          type: 'session_completed',
-          link: `/reviews?sessionId=${completedSession._id}&partnerId=${completedSession.mentor}`,
-        });
-      } catch (notifErr) {
-        console.warn('[Session] Post-commit notification failed:', notifErr);
-      }
+      await createAndEmitNotification({
+        user: completedSession.learner,
+        title: 'Session Completed',
+        message: `Your learning session on '${completedSession.skill}' is marked completed. Leave a review for your mentor!`,
+        type: 'session_completed',
+        link: `/reviews?sessionId=${completedSession._id}&partnerId=${completedSession.mentor}`,
+      });
 
       res.status(200).json({
         success: true,
