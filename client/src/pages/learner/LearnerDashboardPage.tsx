@@ -1,38 +1,40 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Sparkles,
   Coins,
-  CalendarCheck,
-  Award,
   ArrowRight,
   BookOpen,
   Users,
   Video,
-  Star,
   Search,
-  CheckCircle2,
   Clock,
   Compass,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
 import { Avatar } from '../../components/common/Avatar';
-import { SkeletonStat, SkeletonCard } from '../../components/common/Skeleton';
+import { SkeletonStat, SkeletonRow } from '../../components/common/Skeleton';
 import { EmptyState } from '../../components/common/EmptyState';
 import { Breadcrumbs } from '../../components/common/Breadcrumbs';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../services/api';
-import { ISession, IMatchResult } from '../../types';
+import { ISession } from '../../types';
+import { TopMatchedMentorsCard } from './components/TopMatchedMentorsCard';
+import { LearningProgressChart } from './components/LearningProgressChart';
+import { NextSessionCountdownCard } from './components/NextSessionCountdownCard';
 
 export const LearnerDashboardPage: React.FC = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
 
   const [learningSessions, setLearningSessions] = useState<ISession[]>([]);
-  const [recommendedMentors, setRecommendedMentors] = useState<IMatchResult[]>([]);
+  const [sessionsLoading, setSessionsLoading] = useState<boolean>(true);
+  const [sessionsError, setSessionsError] = useState<string | null>(null);
   const [stats, setStats] = useState({
     activeMentors: 0,
     totalLearningHours: 0,
@@ -41,23 +43,32 @@ export const LearnerDashboardPage: React.FC = () => {
   });
   const [loading, setLoading] = useState(true);
 
+  const fetchSessions = useCallback(async () => {
+    setSessionsLoading(true);
+    setSessionsError(null);
+    try {
+      const sessRes = await api.get('/sessions?status=upcoming');
+      if (sessRes.data?.success) {
+        setLearningSessions((sessRes.data.sessions || []).slice(0, 4));
+      } else {
+        setSessionsError(sessRes.data?.message || 'Unable to load upcoming sessions.');
+      }
+    } catch (err: any) {
+      setSessionsError(err?.message || 'Unable to load upcoming sessions.');
+    } finally {
+      setSessionsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     let isMounted = true;
-    const fetchLearnerData = async () => {
+    const fetchLearnerStats = async () => {
       try {
-        const [sessRes, matchRes, analRes] = await Promise.all([
-          api.get('/sessions?status=upcoming'),
-          api.get('/matches'),
-          api.get('/analytics/learner').catch(() => ({ data: { success: false } })),
-        ]);
+        const analRes = await api
+          .get('/analytics/learner')
+          .catch(() => ({ data: { success: false } }));
 
         if (isMounted) {
-          if (sessRes.data?.success) {
-            setLearningSessions(sessRes.data.sessions.slice(0, 4));
-          }
-          if (matchRes.data?.success) {
-            setRecommendedMentors(matchRes.data.matches.slice(0, 4));
-          }
           if (analRes.data?.success && analRes.data.stats) {
             setStats(analRes.data.stats);
           } else {
@@ -70,17 +81,18 @@ export const LearnerDashboardPage: React.FC = () => {
           }
         }
       } catch (err) {
-        console.error('Error fetching learner dashboard data:', err);
+        console.error('Error fetching learner dashboard stats:', err);
       } finally {
         if (isMounted) setLoading(false);
       }
     };
 
-    fetchLearnerData();
+    fetchLearnerStats();
+    fetchSessions();
     return () => {
       isMounted = false;
     };
-  }, [user]);
+  }, [user, fetchSessions]);
 
   return (
     <div className="min-h-screen bg-cream-100 flex flex-col">
@@ -239,84 +251,17 @@ export const LearnerDashboardPage: React.FC = () => {
               </div>
             </Card>
 
-            {/* Recommended Mentors */}
-            <Card>
-              <div className="flex items-center justify-between pb-4 border-b border-stone-100">
-                <div>
-                  <h3 className="text-base font-bold text-stone-900">Recommended Peer Mentors</h3>
-                  <p className="text-xs text-stone-500">Experienced instructors with complementary skill matches</p>
-                </div>
-                <Link to="/matches">
-                  <Button variant="ghost" size="sm" rightIcon={<ArrowRight className="w-3.5 h-3.5" />}>
-                    View All ({recommendedMentors.length})
-                  </Button>
-                </Link>
-              </div>
+            {/* Learning Progress & Credits Chart */}
+            <LearningProgressChart />
 
-              {recommendedMentors.length === 0 ? (
-                <EmptyState
-                  title="No Matching Mentors Found"
-                  description="Add more skills you want to learn in your profile to find suitable mentors."
-                  action={{
-                    label: 'Update Learning Goals',
-                    onClick: () => navigate('/profile'),
-                  }}
-                  className="mt-4"
-                />
-              ) : (
-                <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {recommendedMentors.map((match, idx) => (
-                    <div
-                      key={idx}
-                      className="p-4 rounded-2xl bg-stone-50 border border-stone-200/80 hover:bg-white hover:border-forest-600 transition-all flex flex-col justify-between"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between mb-3">
-                          <div className="flex items-center gap-2.5">
-                            <Avatar src={match.user.avatar} name={match.user.name} size="sm" />
-                            <div className="min-w-0">
-                              <h4 className="text-xs font-bold text-stone-900 truncate">{match.user.name}</h4>
-                              <p className="text-[10px] text-stone-500 truncate">{match.user.location || 'Remote'}</p>
-                            </div>
-                          </div>
-                          <Badge variant="forest" size="sm">
-                            {match.matchPercentage}% Match
-                          </Badge>
-                        </div>
-
-                        <div className="text-[11px] text-stone-600 space-y-1 mb-4">
-                          <div className="truncate">
-                            <strong className="text-forest-700">Teaches:</strong> {match.matchedOfferSkill}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="pt-2 border-t border-stone-200/60 flex items-center justify-between">
-                        <span className="text-[10px] text-stone-500 flex items-center gap-1 font-bold">
-                          <Star className="w-3 h-3 fill-amber-400 text-amber-400" /> {match.user.rating || 4.9}
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <Link to={`/chat/${match.user._id}`}>
-                            <Button variant="outline" size="sm">
-                              Chat
-                            </Button>
-                          </Link>
-                          <Link to={`/schedule?partnerId=${match.user._id}&skill=${encodeURIComponent(match.matchedOfferSkill)}`}>
-                            <Button variant="primary" size="sm">
-                              Book
-                            </Button>
-                          </Link>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Card>
+            {/* Top Matched Mentors */}
+            <TopMatchedMentorsCard />
           </div>
 
-          {/* Right Col: Upcoming Study Sessions */}
+          {/* Right Col: Next Session Countdown & Upcoming Study Sessions */}
           <div className="space-y-6">
+            <NextSessionCountdownCard />
+
             <Card>
               <div className="flex items-center justify-between pb-3 border-b border-stone-100">
                 <h3 className="text-base font-bold text-stone-900">Upcoming Study Sessions</h3>
@@ -326,7 +271,27 @@ export const LearnerDashboardPage: React.FC = () => {
               </div>
 
               <div className="mt-4 space-y-3">
-                {learningSessions.length === 0 ? (
+                {sessionsLoading ? (
+                  <SkeletonRow />
+                ) : sessionsError ? (
+                  <div className="p-4 rounded-xl bg-rose-50/80 border border-rose-200 space-y-2.5">
+                    <div className="flex items-start gap-2 text-rose-800">
+                      <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                      <div>
+                        <p className="text-xs font-bold">Could not load sessions</p>
+                        <p className="text-[11px] text-rose-700 mt-0.5">{sessionsError}</p>
+                      </div>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={fetchSessions}
+                      leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+                    >
+                      Retry
+                    </Button>
+                  </div>
+                ) : learningSessions.length === 0 ? (
                   <EmptyState
                     title="No Scheduled Sessions"
                     description="Book a 1-on-1 mentorship session with a peer to begin your learning sprint."

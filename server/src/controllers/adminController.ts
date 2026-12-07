@@ -1,11 +1,9 @@
-import { Request, Response } from 'express';
+import { Response } from 'express';
+import { AuthRequest } from '../middleware/authMiddleware';
 import { User } from '../models/User';
-import { ExchangeRequest } from '../models/ExchangeRequest';
-import { Session } from '../models/Session';
-import { Skill } from '../models/Skill';
-import { Review } from '../models/Review';
+import { extractRequestIp, recordAuditEvent } from '../services/auditService';
 
-export const getAllUsersAdmin = async (req: Request, res: Response): Promise<void> => {
+export const getAllUsersAdmin = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { search, role, status } = req.query;
     const filter: any = {};
@@ -30,7 +28,7 @@ export const getAllUsersAdmin = async (req: Request, res: Response): Promise<voi
   }
 };
 
-export const updateUserStatusAdmin = async (req: Request, res: Response): Promise<void> => {
+export const updateUserStatusAdmin = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const { status, role, credits } = req.body;
@@ -41,21 +39,73 @@ export const updateUserStatusAdmin = async (req: Request, res: Response): Promis
       return;
     }
 
+    const previous = {
+      status: user.status,
+      role: user.role,
+      credits: user.credits,
+    };
+
     if (status) user.status = status;
     if (role) user.role = role;
     if (credits !== undefined) user.credits = Number(credits);
 
     await user.save();
+
+    const action =
+      role && role !== previous.role
+        ? 'USER_ROLE_UPDATED'
+        : status && status !== previous.status
+          ? 'USER_STATUS_UPDATED'
+          : 'USER_ACCOUNT_UPDATED';
+
+    await recordAuditEvent({
+      action,
+      category: 'user_management',
+      actorId: req.user?._id?.toString() || null,
+      actorName: req.user?.name || 'Admin',
+      actorRole: req.user?.role || 'admin',
+      targetType: 'User',
+      targetId: user._id.toString(),
+      targetLabel: user.email || user.name,
+      status: String(user.status || 'SUCCESS').toUpperCase(),
+      details: {
+        previous,
+        next: {
+          status: user.status,
+          role: user.role,
+          credits: user.credits,
+        },
+      },
+      ipAddress: extractRequestIp(req),
+    });
+
     res.status(200).json({ success: true, message: 'User updated successfully!', user });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message || 'Error updating user.' });
   }
 };
 
-export const deleteUserAdmin = async (req: Request, res: Response): Promise<void> => {
+export const deleteUserAdmin = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    await User.findByIdAndDelete(id);
+    const deletedUser = await User.findByIdAndDelete(id);
+
+    if (deletedUser) {
+      await recordAuditEvent({
+        action: 'USER_DELETED',
+        category: 'user_management',
+        actorId: req.user?._id?.toString() || null,
+        actorName: req.user?.name || 'Admin',
+        actorRole: req.user?.role || 'admin',
+        targetType: 'User',
+        targetId: deletedUser._id.toString(),
+        targetLabel: deletedUser.email || deletedUser.name,
+        status: 'DELETED',
+        details: { deletedRole: deletedUser.role },
+        ipAddress: extractRequestIp(req),
+      });
+    }
+
     res.status(200).json({ success: true, message: 'User deleted successfully.' });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message || 'Error deleting user.' });

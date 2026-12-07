@@ -3,6 +3,7 @@ import { Session } from '../models/Session';
 import { User } from '../models/User';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { createAndEmitNotification } from '../services/notificationService';
+import { getEffectivePlatformSettings } from '../services/settingsService';
 import {
   completeSessionAtomically,
   LedgerError,
@@ -125,6 +126,8 @@ export const createSession = async (req: AuthRequest, res: Response): Promise<vo
       return;
     }
 
+    const settings = await getEffectivePlatformSettings();
+
     const session = await bookSessionAtomically({
       mentorId: String(currentUserId),
       learnerId: String(partnerId),
@@ -136,7 +139,7 @@ export const createSession = async (req: AuthRequest, res: Response): Promise<vo
       timezone: sessionTimezone,
       startMs: requestedUtc.startMs,
       endMs: requestedUtc.endMs,
-      mode: mode || 'Google Meet',
+      mode: mode || settings.defaultMeetingMode,
       meetingLink: `https://meet.google.com/ss-${Math.random().toString(36).substring(2, 7)}`,
       notes: notes || '',
       exchangeId: exchangeId || undefined,
@@ -189,17 +192,21 @@ export const updateSessionStatus = async (req: AuthRequest, res: Response): Prom
     }
 
     if (status === 'completed') {
+      const settings = await getEffectivePlatformSettings();
+      const teachingReward = settings.sessionTeachingCredits;
+
       const { session: completedSession } = await completeSessionAtomically({
         sessionId: id,
         actorUserId: currentUserId,
         isAdmin,
+        mentorCredits: teachingReward,
       });
 
       // Notify participants non-fatally after the atomic ledger commit succeeds
       await createAndEmitNotification({
         user: completedSession.mentor,
-        title: 'Session Completed (+10 Credits)',
-        message: `You earned 10 credits for completing your mentorship session on '${completedSession.skill}'!`,
+        title: `Session Completed (+${teachingReward} Credits)`,
+        message: `You earned ${teachingReward} credits for completing your mentorship session on '${completedSession.skill}'!`,
         type: 'session_completed',
         link: '/credits',
       });
