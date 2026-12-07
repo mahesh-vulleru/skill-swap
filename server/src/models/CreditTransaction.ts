@@ -8,6 +8,7 @@ export interface ICreditTransaction extends Document {
   type: CreditTransactionType;
   description: string;
   referenceId?: string;
+  idempotencyKey?: string;
   createdAt: Date;
 }
 
@@ -22,9 +23,35 @@ const CreditTransactionSchema = new Schema<ICreditTransaction>(
     },
     description: { type: String, required: true },
     referenceId: { type: String },
+    idempotencyKey: { type: String },
   },
   { timestamps: { createdAt: true, updatedAt: false } }
 );
 
-export const CreditTransaction = mongoose.model<ICreditTransaction>('CreditTransaction', CreditTransactionSchema);
+// Prevent duplicate ledger entries for the same referenced entity, type, and user
+CreditTransactionSchema.index(
+  { referenceId: 1, type: 1, user: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      referenceId: { $type: 'string' },
+    },
+  }
+);
+
+// Prevent duplicate operations sharing an explicit idempotency key
+CreditTransactionSchema.index(
+  { idempotencyKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      idempotencyKey: { $type: 'string' },
+    },
+  }
+);
+
+export const CreditTransaction = mongoose.model<ICreditTransaction>(
+  'CreditTransaction',
+  CreditTransactionSchema
+);
 
