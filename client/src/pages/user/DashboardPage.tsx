@@ -26,13 +26,15 @@ import { Breadcrumbs } from '../../components/common/Breadcrumbs';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../services/api';
 import { ISession, IMatchResult, INotification, IExchangeRequest } from '../../types';
-
-interface CreditSummary {
-  balance: number;
-  totalEarned: number;
-  totalSpent: number;
-  reputationScore: number;
-}
+import {
+  CreditSummary,
+  formatDashboardLoadError,
+  parseCreditSummary,
+  parseExchangesSummary,
+  parseMatchesSummary,
+  parseSessionsSummary,
+  resolveDisplayStats,
+} from '../../utils/dashboardData';
 
 export const DashboardPage: React.FC = () => {
   const { user } = useAuth();
@@ -73,36 +75,21 @@ export const DashboardPage: React.FC = () => {
       const failedSections: string[] = [];
 
       if (sessResult.status === 'fulfilled' && sessResult.value.data?.success) {
-        const sessionsList = Array.isArray(sessResult.value.data.sessions)
-          ? sessResult.value.data.sessions
-          : [];
-        const totalCount =
-          typeof sessResult.value.data.count === 'number'
-            ? sessResult.value.data.count
-            : sessionsList.length;
-        setUpcomingSessions(sessionsList.slice(0, 3));
-        setUpcomingSessionsTotal(totalCount);
+        const summary = parseSessionsSummary(sessResult.value.data);
+        setUpcomingSessions(summary.preview);
+        setUpcomingSessionsTotal(summary.total);
       } else {
         failedSections.push('upcoming sessions');
       }
 
       if (matchResult.status === 'fulfilled' && matchResult.value.data?.success) {
-        const matchesList = Array.isArray(matchResult.value.data.matches)
-          ? matchResult.value.data.matches
-          : [];
-        setMatches(matchesList.slice(0, 4));
+        setMatches(parseMatchesSummary(matchResult.value.data));
       } else {
         failedSections.push('recommended partners');
       }
 
       if (creditsResult.status === 'fulfilled' && creditsResult.value.data?.success) {
-        const data = creditsResult.value.data;
-        setCreditSummary({
-          balance: typeof data.balance === 'number' ? data.balance : 0,
-          totalEarned: typeof data.totalEarned === 'number' ? data.totalEarned : 0,
-          totalSpent: typeof data.totalSpent === 'number' ? data.totalSpent : 0,
-          reputationScore: typeof data.reputationScore === 'number' ? data.reputationScore : 100,
-        });
+        setCreditSummary(parseCreditSummary(creditsResult.value.data));
       } else {
         failedSections.push('credit summary');
       }
@@ -122,20 +109,16 @@ export const DashboardPage: React.FC = () => {
       }
 
       if (exchangesResult.status === 'fulfilled' && exchangesResult.value.data?.success) {
-        const exchangesList: IExchangeRequest[] = Array.isArray(exchangesResult.value.data.exchanges)
-          ? exchangesResult.value.data.exchanges
-          : [];
-        const activeList = exchangesList.filter(
-          (ex) => ex.status === 'pending' || ex.status === 'accepted'
-        );
-        setActiveExchangesTotal(activeList.length);
-        setActiveExchanges(activeList.slice(0, 3));
+        const exchangesSummary = parseExchangesSummary(exchangesResult.value.data);
+        setActiveExchangesTotal(exchangesSummary.totalActive);
+        setActiveExchanges(exchangesSummary.active);
       } else {
         failedSections.push('active exchanges');
       }
 
-      if (failedSections.length > 0) {
-        setError(`Could not load ${failedSections.join(', ')}. Please try again.`);
+      const loadError = formatDashboardLoadError(failedSections);
+      if (loadError) {
+        setError(loadError);
       }
     } catch (err: any) {
       if (isMountedRef.current) {
@@ -157,8 +140,10 @@ export const DashboardPage: React.FC = () => {
     };
   }, [fetchDashboardData]);
 
-  const displayCredits = creditSummary?.balance ?? user?.credits ?? 0;
-  const displayReputation = creditSummary?.reputationScore ?? user?.reputationScore ?? 100;
+  const { credits: displayCredits, reputationScore: displayReputation } = resolveDisplayStats(
+    creditSummary,
+    user
+  );
 
   return (
     <div className="min-h-screen bg-cream-100 flex flex-col">
