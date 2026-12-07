@@ -1,6 +1,15 @@
 import mongoose from 'mongoose';
 import { config } from './env';
 
+/**
+ * Establishes the MongoDB connection.
+ *
+ * Concurrency & Transactions Note:
+ * Multi-document MongoDB ACID transactions (used in `sessionBookingService`) require MongoDB
+ * running as a replica set (e.g., MongoDB Atlas or local `mongod --replSet rs0` + `rs.initiate()`).
+ * When connected to a standalone local `mongod` instance, booking operations automatically fall
+ * back to sorted per-participant mutex serialization + MongoDB partial unique indexes.
+ */
 export const connectDB = async (): Promise<void> => {
   try {
     const conn = await mongoose.connect(config.mongoUri);
