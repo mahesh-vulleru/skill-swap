@@ -8,6 +8,7 @@ export const setupSocket = (io: Server): void => {
     console.log(`[Socket.IO] Client connected: ${socket.id}`);
 
     socket.on('user_connected', (userId: string) => {
+      if (!userId) return;
       onlineUsers.set(userId, socket.id);
       socket.join(`user:${userId}`);
       io.emit('online_users', Array.from(onlineUsers.keys()));
@@ -21,10 +22,13 @@ export const setupSocket = (io: Server): void => {
     socket.on('send_message', async (data: { senderId: string; receiverId: string; content: string }) => {
       try {
         const { senderId, receiverId, content } = data;
+        if (!senderId || !receiverId || !content?.trim() || senderId === receiverId) {
+          return;
+        }
         const msg = await Message.create({
           sender: senderId,
           receiver: receiverId,
-          content,
+          content: content.trim(),
           read: false,
         });
 

@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Video, CheckCircle2, CalendarPlus } from 'lucide-react';
+import { Video, CheckCircle2, CalendarPlus, Flag } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
 import { Avatar } from '../../components/common/Avatar';
 import { ConfirmationDialog } from '../../components/common/ConfirmationDialog';
+import { ReportModal } from '../../components/common/ReportModal';
 import { SkeletonRow } from '../../components/common/Skeleton';
 import { EmptyState } from '../../components/common/EmptyState';
 import { Breadcrumbs } from '../../components/common/Breadcrumbs';
@@ -27,6 +28,7 @@ export const MySessionsPage: React.FC = () => {
   // Cancellation dialog state
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [sessionToCancel, setSessionToCancel] = useState<ISession | null>(null);
+  const [sessionToReport, setSessionToReport] = useState<ISession | null>(null);
 
   const fetchSessions = async () => {
     try {
@@ -238,6 +240,16 @@ export const MySessionsPage: React.FC = () => {
                           </Button>
                         </div>
                       )}
+
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setSessionToReport(session)}
+                        leftIcon={<Flag className="w-3.5 h-3.5 text-rose-500" />}
+                        className="text-stone-500 hover:text-rose-600"
+                      >
+                        Report
+                      </Button>
                     </div>
                   </div>
                 </Card>
@@ -260,6 +272,16 @@ export const MySessionsPage: React.FC = () => {
           setSessionToCancel(null);
         }}
       />
+
+      {sessionToReport && (
+        <ReportModal
+          isOpen={Boolean(sessionToReport)}
+          onClose={() => setSessionToReport(null)}
+          targetType="session"
+          targetId={sessionToReport._id}
+          targetLabel={`${sessionToReport.skill} — ${sessionToReport.topic}`}
+        />
+      )}
     </div>
   );
 };

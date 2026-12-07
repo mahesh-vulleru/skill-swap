@@ -19,6 +19,7 @@ import creditRoutes from './routes/creditRoutes';
 import notificationRoutes from './routes/notificationRoutes';
 import adminRoutes from './routes/adminRoutes';
 import analyticsRoutes from './routes/analyticsRoutes';
+import reportRoutes from './routes/reportRoutes';
 
 export const createApp = (): Application => {
   const app = express();
@@ -34,7 +35,7 @@ export const createApp = (): Application => {
         'http://127.0.0.1:5174',
       ],
       credentials: true,
-      methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization'],
     })
   );
@@ -61,6 +62,7 @@ export const createApp = (): Application => {
   app.use('/api/notifications', notificationRoutes);
   app.use('/api/admin', adminRoutes);
   app.use('/api/analytics', analyticsRoutes);
+  app.use('/api/reports', reportRoutes);
 
   // 404 Handler
   app.use((req: Request, res: Response) => {
