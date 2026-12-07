@@ -3,6 +3,7 @@ import { Review } from '../models/Review';
 import { User } from '../models/User';
 import { CreditTransaction } from '../models/CreditTransaction';
 import { AuthRequest } from '../middleware/authMiddleware';
+import { getEffectivePlatformSettings } from '../services/settingsService';
 
 export const getReviewsForUser = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -62,15 +63,18 @@ export const createReview = async (req: AuthRequest, res: Response): Promise<voi
       $inc: { reviewCount: 1, reputationScore: Number(rating) * 5 },
     });
 
-    // Award +2 bonus credits to the reviewer for contributing feedback to the platform
-    if (reviewerId) {
+    const settings = await getEffectivePlatformSettings();
+    const reviewBonus = settings.reviewBonusCredits;
+
+    // Award configured bonus credits to the reviewer for contributing feedback to the platform
+    if (reviewerId && reviewBonus > 0) {
       await User.findByIdAndUpdate(reviewerId, {
-        $inc: { credits: 2, reputationScore: 2 },
+        $inc: { credits: reviewBonus, reputationScore: reviewBonus },
       });
 
       await CreditTransaction.create({
         user: reviewerId,
-        amount: 2,
+        amount: reviewBonus,
         type: 'bonus',
         description: `Review bonus for evaluating session partner`,
         referenceId: review._id.toString(),
@@ -78,7 +82,12 @@ export const createReview = async (req: AuthRequest, res: Response): Promise<voi
     }
 
     const populated = await Review.findById(review._id).populate('reviewer', 'name avatar role');
-    res.status(201).json({ success: true, message: 'Review submitted successfully! (+2 bonus credits earned)', review: populated });
+    const bonusSuffix = reviewBonus > 0 ? ` (+${reviewBonus} bonus credits earned)` : '';
+    res.status(201).json({
+      success: true,
+      message: `Review submitted successfully!${bonusSuffix}`,
+      review: populated,
+    });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message || 'Error submitting review.' });
   }

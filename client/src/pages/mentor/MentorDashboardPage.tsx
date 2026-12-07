@@ -1,16 +1,13 @@
-import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import {
-  Sparkles,
   Coins,
   CalendarCheck,
-  Award,
   ArrowRight,
   BookOpen,
   Users,
   Video,
   Star,
-  CheckCircle2,
   Clock,
   ShieldCheck,
 } from 'lucide-react';
@@ -19,19 +16,21 @@ import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
 import { Avatar } from '../../components/common/Avatar';
-import { SkeletonStat, SkeletonCard } from '../../components/common/Skeleton';
+import { SkeletonStat } from '../../components/common/Skeleton';
 import { EmptyState } from '../../components/common/EmptyState';
 import { Breadcrumbs } from '../../components/common/Breadcrumbs';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../services/api';
 import { ISession, IExchangeRequest } from '../../types';
+import { StudentInquiriesCard } from './components/StudentInquiriesCard';
 
 export const MentorDashboardPage: React.FC = () => {
   const { user } = useAuth();
-  const navigate = useNavigate();
 
   const [teachingSessions, setTeachingSessions] = useState<ISession[]>([]);
-  const [incomingRequests, setIncomingRequests] = useState<IExchangeRequest[]>([]);
+  const [pendingInquiries, setPendingInquiries] = useState<IExchangeRequest[]>([]);
+  const [inquiriesLoading, setInquiriesLoading] = useState(true);
+  const [inquiriesError, setInquiriesError] = useState<string | null>(null);
   const [stats, setStats] = useState({
     studentsMentored: 0,
     totalTeachingHours: 0,
@@ -40,26 +39,38 @@ export const MentorDashboardPage: React.FC = () => {
   });
   const [loading, setLoading] = useState(true);
 
+  const fetchInquiries = useCallback(async () => {
+    setInquiriesLoading(true);
+    setInquiriesError(null);
+    try {
+      const exchRes = await api.get('/exchanges');
+      if (exchRes.data?.success) {
+        const incoming = (exchRes.data.exchanges || []).filter(
+          (e: IExchangeRequest) => e.receiver?._id === user?._id && e.status === 'pending'
+        );
+        setPendingInquiries(incoming);
+      } else {
+        setInquiriesError(exchRes.data?.message || 'Failed to load mentorship inquiries.');
+      }
+    } catch (err: any) {
+      setInquiriesError(err?.message || 'Failed to load mentorship inquiries.');
+    } finally {
+      setInquiriesLoading(false);
+    }
+  }, [user?._id]);
+
   useEffect(() => {
     let isMounted = true;
     const fetchMentorData = async () => {
       try {
-        const [sessRes, exchRes, analRes] = await Promise.all([
-          api.get('/sessions?status=upcoming'),
-          api.get('/exchanges'),
+        const [sessRes, analRes] = await Promise.all([
+          api.get('/sessions?status=upcoming').catch(() => ({ data: { success: false } })),
           api.get('/analytics/mentor').catch(() => ({ data: { success: false } })),
         ]);
 
         if (isMounted) {
           if (sessRes.data?.success) {
-            setTeachingSessions(sessRes.data.sessions.slice(0, 4));
-          }
-          if (exchRes.data?.success) {
-            // Filter incoming requests directed to this mentor
-            const incoming = (exchRes.data.exchanges || []).filter(
-              (e: IExchangeRequest) => e.receiver._id === user?._id && e.status === 'pending'
-            );
-            setIncomingRequests(incoming.slice(0, 4));
+            setTeachingSessions((sessRes.data.sessions || []).slice(0, 4));
           }
           if (analRes.data?.success && analRes.data.stats) {
             setStats(analRes.data.stats);
@@ -81,10 +92,15 @@ export const MentorDashboardPage: React.FC = () => {
     };
 
     fetchMentorData();
+    fetchInquiries();
     return () => {
       isMounted = false;
     };
-  }, [user]);
+  }, [user, fetchInquiries]);
+
+  const handleInquiryResolved = useCallback((exchangeId: string) => {
+    setPendingInquiries((prev) => prev.filter((item) => item._id !== exchangeId));
+  }, []);
 
   return (
     <div className="min-h-screen bg-cream-100 flex flex-col">
@@ -242,59 +258,14 @@ export const MentorDashboardPage: React.FC = () => {
             </Card>
 
             {/* Pending Student Mentorship Requests */}
-            <Card>
-              <div className="flex items-center justify-between pb-4 border-b border-stone-100">
-                <div>
-                  <h3 className="text-base font-bold text-stone-900">Student Mentorship Inquiries</h3>
-                  <p className="text-xs text-stone-500">Learners requesting 1-on-1 knowledge exchange with you</p>
-                </div>
-                <Link to="/exchange-requests">
-                  <Button variant="ghost" size="sm" rightIcon={<ArrowRight className="w-3.5 h-3.5" />}>
-                    View All ({incomingRequests.length})
-                  </Button>
-                </Link>
-              </div>
-
-              {incomingRequests.length === 0 ? (
-                <EmptyState
-                  title="No Pending Inquiries"
-                  description="When students request learning sessions from your teaching profile, they will appear here for your review."
-                  className="mt-4"
-                />
-              ) : (
-                <div className="mt-4 space-y-3">
-                  {incomingRequests.map((req) => (
-                    <div
-                      key={req._id}
-                      className="p-4 rounded-xl bg-stone-50 border border-stone-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-white transition-all"
-                    >
-                      <div className="flex items-center gap-3">
-                        <Avatar src={req.sender.avatar} name={req.sender.name} size="sm" />
-                        <div>
-                          <h4 className="text-xs font-bold text-stone-900">{req.sender.name}</h4>
-                          <p className="text-[11px] text-stone-500">
-                            Wants to learn: <strong className="text-forest-700">{req.skillWanted}</strong>
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 self-end sm:self-auto">
-                        <Link to={`/chat/${req.sender._id}`}>
-                          <Button variant="outline" size="sm">
-                            Message
-                          </Button>
-                        </Link>
-                        <Link to="/exchange-requests">
-                          <Button variant="primary" size="sm">
-                            Review Request
-                          </Button>
-                        </Link>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Card>
+            <StudentInquiriesCard
+              inquiries={pendingInquiries.slice(0, 4)}
+              totalPendingCount={pendingInquiries.length}
+              loading={inquiriesLoading}
+              error={inquiriesError}
+              onRetry={fetchInquiries}
+              onInquiryResolved={handleInquiryResolved}
+            />
           </div>
 
           {/* Right Col: Upcoming Teaching Sessions */}

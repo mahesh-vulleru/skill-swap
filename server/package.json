@@ -11,6 +11,11 @@
     "test": "tsx src/test/foundationTest.ts",
     "test:foundation": "tsx src/test/foundationTest.ts",
     "test:matching": "tsx --test src/test/matchingService.test.ts",
+    "test:availability": "tsx --test src/test/availabilityService.test.ts",
+    "test:conflicts": "tsx --test src/test/sessionConflicts.test.ts",
+    "test:reports": "tsx --test src/test/report.test.ts",
+    "test:ledger": "tsx --test src/test/atomicCreditLedger.test.ts",
+    "test:settings": "tsx --test src/test/settings.test.ts",
     "test:analytics": "tsx --test src/test/platformAnalytics.test.ts"
   },
   "dependencies": {

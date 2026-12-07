@@ -5,6 +5,7 @@ import { User, IUser, UserRole } from '../models/User';
 import { CreditTransaction } from '../models/CreditTransaction';
 import { config } from '../config/env';
 import { AuthRequest } from '../middleware/authMiddleware';
+import { getEffectivePlatformSettings } from '../services/settingsService';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ALLOWED_REGISTER_ROLES: UserRole[] = ['learner', 'mentor', 'learner_mentor'];
@@ -75,6 +76,9 @@ export const register = async (req: Request, res: Response): Promise<void> => {
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
+    const settings = await getEffectivePlatformSettings();
+    const welcomeCredits = settings.welcomeCredits;
+
     // 7. Create User
     const newUser = await User.create({
       name: cleanName,
@@ -83,17 +87,19 @@ export const register = async (req: Request, res: Response): Promise<void> => {
       role: assignedRole,
       skillsOffered: Array.isArray(skillsOffered) ? skillsOffered : [],
       skillsWanted: Array.isArray(skillsWanted) ? skillsWanted : [],
-      credits: 30, // Initial welcome bonus
+      credits: welcomeCredits,
       badges: ['Active Learner'],
     });
 
-    // 8. Record initial welcome bonus transaction
-    await CreditTransaction.create({
-      user: newUser._id,
-      amount: 30,
-      type: 'bonus',
-      description: 'Welcome bonus learning credits',
-    });
+    // 8. Record initial welcome bonus transaction when enabled
+    if (welcomeCredits > 0) {
+      await CreditTransaction.create({
+        user: newUser._id,
+        amount: welcomeCredits,
+        type: 'bonus',
+        description: 'Welcome bonus learning credits',
+      });
+    }
 
     const token = generateToken(newUser);
     const userSafe = newUser.toObject();

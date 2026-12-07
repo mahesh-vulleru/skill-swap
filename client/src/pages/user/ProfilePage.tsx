@@ -24,6 +24,11 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { api } from '../../services/api';
 import { IReview } from '../../types';
+import {
+  SKILL_LIMITS,
+  getSkillApiError,
+  validateSkillEntry,
+} from '../../utils/skillValidation';
 
 export const ProfilePage: React.FC = () => {
   const { user, updateUserProfile } = useAuth();
@@ -47,6 +52,9 @@ export const ProfilePage: React.FC = () => {
   const [newSkillName, setNewSkillName] = useState('');
   const [newSkillCategory, setNewSkillCategory] = useState('Programming');
   const [newSkillLevel, setNewSkillLevel] = useState<'Beginner' | 'Intermediate' | 'Advanced' | 'Expert'>('Intermediate');
+  const [skillError, setSkillError] = useState<string | undefined>(undefined);
+  const [skillApiError, setSkillApiError] = useState<string | null>(null);
+  const [savingSkill, setSavingSkill] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -74,31 +82,60 @@ export const ProfilePage: React.FC = () => {
     }
   };
 
+  const openAddSkillModal = (type: 'offer' | 'want') => {
+    setSkillType(type);
+    setNewSkillName('');
+    setSkillError(undefined);
+    setSkillApiError(null);
+    setIsAddSkillModalOpen(true);
+  };
+
+  const closeAddSkillModal = () => {
+    setIsAddSkillModalOpen(false);
+    setSkillError(undefined);
+    setSkillApiError(null);
+  };
+
   const handleAddSkill = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newSkillName.trim()) return;
+    if (savingSkill) return;
 
-    const newSkill = {
-      name: newSkillName.trim(),
-      category: newSkillCategory,
-      level: newSkillLevel,
-    };
+    const currentList =
+      skillType === 'offer' ? user?.skillsOffered || [] : user?.skillsWanted || [];
+
+    const validation = validateSkillEntry(
+      { name: newSkillName, category: newSkillCategory, level: newSkillLevel },
+      currentList
+    );
+
+    if (!validation.valid || !validation.skill) {
+      setSkillError(validation.error || 'Please enter a valid skill.');
+      setSkillApiError(null);
+      return;
+    }
+
+    const newSkill = validation.skill;
+    setSkillError(undefined);
+    setSkillApiError(null);
+    setSavingSkill(true);
 
     try {
       if (skillType === 'offer') {
-        const updated = [...(user?.skillsOffered || []), newSkill];
-        await updateUserProfile({ skillsOffered: updated });
+        await updateUserProfile({ skillsOffered: [...currentList, newSkill] });
         success(`Added "${newSkill.name}" to your offered skills!`);
       } else {
-        const updated = [...(user?.skillsWanted || []), newSkill];
-        await updateUserProfile({ skillsWanted: updated });
+        await updateUserProfile({ skillsWanted: [...currentList, newSkill] });
         success(`Added "${newSkill.name}" to your learning goals!`);
       }
 
       setNewSkillName('');
       setIsAddSkillModalOpen(false);
-    } catch {
-      toastError('Failed to add skill.');
+    } catch (err) {
+      const msg = getSkillApiError(err, 'Failed to add skill.');
+      setSkillApiError(msg);
+      toastError(msg);
+    } finally {
+      setSavingSkill(false);
     }
   };
 
@@ -226,7 +263,7 @@ export const ProfilePage: React.FC = () => {
               <Button
                 variant="primary"
                 size="sm"
-                onClick={() => { setSkillType('offer'); setIsAddSkillModalOpen(true); }}
+                onClick={() => openAddSkillModal('offer')}
                 leftIcon={<Plus className="w-3.5 h-3.5" />}
               >
                 Add Offer
@@ -272,7 +309,7 @@ export const ProfilePage: React.FC = () => {
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => { setSkillType('want'); setIsAddSkillModalOpen(true); }}
+                onClick={() => openAddSkillModal('want')}
                 leftIcon={<Plus className="w-3.5 h-3.5" />}
               >
                 Add Goal
@@ -404,17 +441,31 @@ export const ProfilePage: React.FC = () => {
       {/* Add Skill Modal */}
       <Modal
         isOpen={isAddSkillModalOpen}
-        onClose={() => setIsAddSkillModalOpen(false)}
+        onClose={closeAddSkillModal}
         title={skillType === 'offer' ? 'Add Skill You Can Teach' : 'Add Skill You Want to Learn'}
       >
-        <form onSubmit={handleAddSkill} className="space-y-4">
+        <form onSubmit={handleAddSkill} noValidate className="space-y-4">
+          {skillApiError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
+            >
+              {skillApiError}
+            </div>
+          )}
           <Input
             label="Skill Name"
             type="text"
             required
+            maxLength={SKILL_LIMITS.NAME_MAX}
             placeholder="e.g. Next.js, Figma, Spanish, Python"
             value={newSkillName}
-            onChange={(e) => setNewSkillName(e.target.value)}
+            error={skillError}
+            aria-invalid={Boolean(skillError)}
+            onChange={(e) => {
+              setNewSkillName(e.target.value);
+              if (skillError) setSkillError(undefined);
+            }}
           />
           <Select
             label="Category"
@@ -441,10 +492,10 @@ export const ProfilePage: React.FC = () => {
             ]}
           />
           <div className="pt-2 flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={() => setIsAddSkillModalOpen(false)}>
+            <Button type="button" variant="ghost" disabled={savingSkill} onClick={closeAddSkillModal}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary">
+            <Button type="submit" variant="primary" isLoading={savingSkill}>
               Add to Profile
             </Button>
           </div>
