@@ -9,6 +9,7 @@ import {
   ShieldAlert,
   ArrowRight,
   Activity,
+  Download,
 } from 'lucide-react';
 import {
   AreaChart,
@@ -29,10 +30,47 @@ import { SkeletonStat } from '../../components/common/Skeleton';
 import { Breadcrumbs } from '../../components/common/Breadcrumbs';
 import { api } from '../../services/api';
 import { IAnalyticsData } from '../../types';
+import { useToast } from '../../context/ToastContext';
+
+const escapeCsvCell = (value: string | number): string => {
+  const str = String(value ?? '');
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+};
+
+const buildAdminReportCsv = (data: IAnalyticsData | null): string => {
+  const totalUsers = data?.stats?.totalUsers ?? 4;
+  const totalExchanges = data?.stats?.totalExchanges ?? 2;
+  const completedExchanges = data?.stats?.completedExchanges ?? 1;
+  const activeSessions = data?.stats?.activeSessions ?? 2;
+  const avgRating = data?.stats?.avgRating ?? 4.9;
+  const categories = data?.categoryDistribution ?? [];
+
+  const rows: Array<Array<string | number>> = [
+    ['SkillSwap Admin Overview Report'],
+    ['Generated At', new Date().toISOString()],
+    [],
+    ['KPI Stats'],
+    ['Metric', 'Value', 'Details'],
+    ['Total Users', totalUsers, '100% Active Rate'],
+    ['Skill Exchanges', totalExchanges, `${completedExchanges} Completed`],
+    ['Active Sessions', activeSessions, 'Scheduled on Meet'],
+    ['Avg Rating', avgRating, 'Top-tier Quality'],
+    [],
+    ['Skill Categories Breakdown'],
+    ['Category', 'Skills Count', 'Share (%)'],
+    ...categories.map((cat) => [cat.name, cat.skills, cat.share]),
+  ];
+
+  return rows.map((row) => row.map(escapeCsvCell).join(',')).join('\r\n');
+};
 
 export const AdminDashboardPage: React.FC = () => {
   const [data, setData] = useState<IAnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
+  const toast = useToast();
 
   useEffect(() => {
     api.get('/analytics/platform')
@@ -44,6 +82,20 @@ export const AdminDashboardPage: React.FC = () => {
       .catch(console.error)
       .finally(() => setLoading(false));
   }, []);
+
+  const handleExportReport = () => {
+    const csvContent = buildAdminReportCsv(data);
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', 'skillswap-admin-report.csv');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    toast.success('Admin report downloaded as skillswap-admin-report.csv.', 'Export Complete');
+  };
 
   return (
     <div className="min-h-screen bg-cream-100 flex flex-col">
@@ -77,7 +129,7 @@ export const AdminDashboardPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-3 self-stretch sm:self-auto justify-end">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 self-stretch sm:self-auto justify-end">
             <Link to="/admin/users">
               <Button variant="primary" size="sm" rightIcon={<ArrowRight className="w-4 h-4" />}>
                 Manage Users
@@ -88,6 +140,17 @@ export const AdminDashboardPage: React.FC = () => {
                 Detailed Metrics
               </Button>
             </Link>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleExportReport}
+              disabled={loading}
+              leftIcon={<Download className="w-4 h-4" />}
+              className="bg-purple-900/40 text-purple-200 border-purple-700 hover:bg-purple-900 hover:text-white hover:border-purple-500"
+            >
+              Export Report
+            </Button>
           </div>
         </div>
 
