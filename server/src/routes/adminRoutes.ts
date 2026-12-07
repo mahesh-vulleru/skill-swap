@@ -1,5 +1,14 @@
 import { Router } from 'express';
-import { getAllUsersAdmin, updateUserStatusAdmin, deleteUserAdmin } from '../controllers/adminController';
+import {
+  getAllUsersAdmin,
+  updateUserStatusAdmin,
+  deleteUserAdmin,
+  getAuditLogsAdmin,
+  getModerationReportsAdmin,
+  resolveModerationReportAdmin,
+  getPlatformSettingsAdmin,
+  updatePlatformSettingsAdmin,
+} from '../controllers/adminController';
 import { getReportsAdmin, updateReportAdmin } from '../controllers/reportController';
 import { authenticate, requireRole } from '../middleware/authMiddleware';
 
@@ -12,6 +21,14 @@ router.use(requireRole(['admin']));
 router.get('/users', getAllUsersAdmin);
 router.put('/users/:id', updateUserStatusAdmin);
 router.delete('/users/:id', deleteUserAdmin);
+
+router.get('/audit-logs', getAuditLogsAdmin);
+
+router.get('/moderation', getModerationReportsAdmin);
+router.put('/moderation/:id', resolveModerationReportAdmin);
+
+router.get('/settings', getPlatformSettingsAdmin);
+router.put('/settings', updatePlatformSettingsAdmin);
 
 router.get('/reports', getReportsAdmin);
 router.put('/reports/:id', updateReportAdmin);
