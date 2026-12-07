@@ -1,9 +1,11 @@
 import { Response } from 'express';
 import { Session } from '../models/Session';
-import { User } from '../models/User';
-import { CreditTransaction } from '../models/CreditTransaction';
 import { Notification } from '../models/Notification';
 import { AuthRequest } from '../middleware/authMiddleware';
+import {
+  completeSessionAtomically,
+  LedgerError,
+} from '../services/creditLedgerService';
 
 export const getSessions = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -91,13 +93,50 @@ export const createSession = async (req: AuthRequest, res: Response): Promise<vo
 
 export const updateSessionStatus = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { id } = req.params;
+    const rawId = req.params.id;
+    const id = Array.isArray(rawId) ? rawId[0] : rawId;
     const { status } = req.body;
-    const currentUserId = req.user?._id?.toString();
+    const currentUserId = req.user?._id?.toString() || '';
     const isAdmin = req.user?.role === 'admin';
 
     if (!['upcoming', 'ongoing', 'completed', 'cancelled'].includes(status)) {
       res.status(400).json({ success: false, message: 'Invalid status.' });
+      return;
+    }
+
+    if (status === 'completed') {
+      const { session: completedSession } = await completeSessionAtomically({
+        sessionId: id,
+        actorUserId: currentUserId,
+        isAdmin,
+      });
+
+      // Notify participants non-fatally after the atomic ledger commit succeeds
+      try {
+        await Notification.create({
+          user: completedSession.mentor,
+          title: 'Session Completed (+10 Credits)',
+          message: `You earned 10 credits for completing your mentorship session on '${completedSession.skill}'!`,
+          type: 'session_completed',
+          link: '/credits',
+        });
+
+        await Notification.create({
+          user: completedSession.learner,
+          title: 'Session Completed',
+          message: `Your learning session on '${completedSession.skill}' is marked completed. Leave a review for your mentor!`,
+          type: 'session_completed',
+          link: `/reviews?sessionId=${completedSession._id}&partnerId=${completedSession.mentor}`,
+        });
+      } catch (notifErr) {
+        console.warn('[Session] Post-commit notification failed:', notifErr);
+      }
+
+      res.status(200).json({
+        success: true,
+        message: 'Session status updated to completed!',
+        session: completedSession,
+      });
       return;
     }
 
@@ -119,65 +158,19 @@ export const updateSessionStatus = async (req: AuthRequest, res: Response): Prom
       return;
     }
 
-    // Business Rules: Prevent invalid status transitions
-    if (session.status === 'cancelled' && status === 'completed') {
-      res.status(400).json({
-        success: false,
-        message: 'Cannot complete a session that has been cancelled.',
-      });
-      return;
-    }
-
-    if (session.status === 'completed' && status === 'completed') {
-      res.status(400).json({
-        success: false,
-        message: 'Session is already marked as completed.',
-      });
-      return;
-    }
-
-    const previousStatus = session.status;
     session.status = status;
     await session.save();
 
-    // If marked as completed, transfer / award credits & record transactions
-    if (status === 'completed' && previousStatus !== 'completed') {
-      await User.findByIdAndUpdate(session.mentor, {
-        $inc: { credits: 10, sessionsCompleted: 1, reputationScore: 15 },
-      });
-
-      await CreditTransaction.create({
-        user: session.mentor,
-        amount: 10,
-        type: 'earned',
-        description: `Taught skill '${session.skill}' session with learner`,
-        referenceId: session._id.toString(),
-      });
-
-      await User.findByIdAndUpdate(session.learner, {
-        $inc: { sessionsCompleted: 1, reputationScore: 5 },
-      });
-
-      // Notify both participants
-      await Notification.create({
-        user: session.mentor,
-        title: 'Session Completed (+10 Credits)',
-        message: `You earned 10 credits for completing your mentorship session on '${session.skill}'!`,
-        type: 'session_completed',
-        link: '/credits',
-      });
-
-      await Notification.create({
-        user: session.learner,
-        title: 'Session Completed',
-        message: `Your learning session on '${session.skill}' is marked completed. Leave a review for your mentor!`,
-        type: 'session_completed',
-        link: `/reviews?sessionId=${session._id}&partnerId=${session.mentor}`,
-      });
-    }
-
     res.status(200).json({ success: true, message: `Session status updated to ${status}!`, session });
   } catch (error: any) {
+    if (error instanceof LedgerError) {
+      res.status(error.statusCode).json({
+        success: false,
+        code: error.code,
+        message: error.message,
+      });
+      return;
+    }
     res.status(500).json({ success: false, message: error.message || 'Error updating session.' });
   }
 };

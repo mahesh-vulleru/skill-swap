@@ -1,6 +1,15 @@
 import mongoose from 'mongoose';
 import { config } from './env';
 
+/**
+ * Connects to MongoDB.
+ *
+ * Replica-Set & Transaction Note:
+ * Multi-document ACID transactions in `creditLedgerService` require MongoDB running as a
+ * replica set (e.g., MongoDB Atlas or local `mongod --replSet rs0`). When connected to a
+ * standalone local `mongod` instance, ledger operations automatically fall back to atomic
+ * conditional transitions + reverse-ordered compensation rollbacks + unique partial indexes.
+ */
 export const connectDB = async (): Promise<void> => {
   try {
     const conn = await mongoose.connect(config.mongoUri);
