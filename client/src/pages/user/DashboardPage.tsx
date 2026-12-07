@@ -12,6 +12,7 @@ import {
   Star,
   AlertCircle,
   RefreshCw,
+  Bell,
   ArrowLeftRight,
 } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
@@ -24,7 +25,7 @@ import { EmptyState } from '../../components/common/EmptyState';
 import { Breadcrumbs } from '../../components/common/Breadcrumbs';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../services/api';
-import { ISession, IMatchResult, IExchangeRequest } from '../../types';
+import { ISession, IMatchResult, INotification, IExchangeRequest } from '../../types';
 
 interface CreditSummary {
   balance: number;
@@ -40,6 +41,8 @@ export const DashboardPage: React.FC = () => {
   const [upcomingSessions, setUpcomingSessions] = useState<ISession[]>([]);
   const [upcomingSessionsTotal, setUpcomingSessionsTotal] = useState(0);
   const [matches, setMatches] = useState<IMatchResult[]>([]);
+  const [recentActivity, setRecentActivity] = useState<INotification[]>([]);
+  const [unreadActivityCount, setUnreadActivityCount] = useState(0);
   const [activeExchanges, setActiveExchanges] = useState<IExchangeRequest[]>([]);
   const [activeExchangesTotal, setActiveExchangesTotal] = useState(0);
   const [creditSummary, setCreditSummary] = useState<CreditSummary | null>(null);
@@ -57,10 +60,11 @@ export const DashboardPage: React.FC = () => {
     setError(null);
 
     try {
-      const [sessResult, matchResult, creditsResult, exchangesResult] = await Promise.allSettled([
+      const [sessResult, matchResult, creditsResult, notificationsResult, exchangesResult] = await Promise.allSettled([
         api.get('/sessions?status=upcoming'),
         api.get('/matches'),
         api.get('/credits/balance'),
+        api.get('/notifications'),
         api.get('/exchanges'),
       ]);
 
@@ -101,6 +105,20 @@ export const DashboardPage: React.FC = () => {
         });
       } else {
         failedSections.push('credit summary');
+      }
+
+      if (notificationsResult.status === 'fulfilled' && notificationsResult.value.data?.success) {
+        const notificationsList: INotification[] = Array.isArray(notificationsResult.value.data.notifications)
+          ? notificationsResult.value.data.notifications
+          : [];
+        const unread =
+          typeof notificationsResult.value.data.unreadCount === 'number'
+            ? notificationsResult.value.data.unreadCount
+            : notificationsList.filter((item) => !item.read).length;
+        setRecentActivity(notificationsList.slice(0, 5));
+        setUnreadActivityCount(unread);
+      } else {
+        failedSections.push('recent activity');
       }
 
       if (exchangesResult.status === 'fulfilled' && exchangesResult.value.data?.success) {
@@ -427,6 +445,64 @@ export const DashboardPage: React.FC = () => {
                         </Button>
                       </div>
                     </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+
+            {/* Recent Activity Feed */}
+            <Card>
+              <div className="flex items-center justify-between pb-4 border-b border-stone-100">
+                <div>
+                  <h3 className="text-base font-bold text-stone-900 flex items-center gap-2">
+                    <Bell className="w-4 h-4 text-action" />
+                    Recent Activity
+                  </h3>
+                  <p className="text-xs text-stone-500">Latest notifications across your exchanges, sessions, and credits</p>
+                </div>
+                {unreadActivityCount > 0 && (
+                  <Badge variant="orange" size="sm">
+                    {unreadActivityCount} unread
+                  </Badge>
+                )}
+              </div>
+
+              {loading ? (
+                <div className="mt-4 space-y-3">
+                  <div className="h-14 bg-stone-100 rounded-xl animate-pulse" />
+                  <div className="h-14 bg-stone-100 rounded-xl animate-pulse" />
+                </div>
+              ) : recentActivity.length === 0 ? (
+                <EmptyState
+                  title="No Recent Activity"
+                  description="Updates about exchange requests, scheduled sessions, and earned credits will appear here."
+                  className="mt-4"
+                />
+              ) : (
+                <div className="mt-4 space-y-2.5">
+                  {recentActivity.map((item) => (
+                    <Link
+                      key={item._id}
+                      to={item.link || '/dashboard'}
+                      className={`block p-3.5 rounded-xl border transition-colors ${
+                        item.read
+                          ? 'bg-stone-50/70 border-stone-200/70 hover:bg-white'
+                          : 'bg-orange-50/40 border-orange-200/70 hover:bg-orange-50/70'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          {!item.read && (
+                            <span className="w-2 h-2 rounded-full bg-action flex-shrink-0" aria-label="Unread" />
+                          )}
+                          <h4 className="text-xs font-bold text-stone-900 truncate">{item.title}</h4>
+                        </div>
+                        <span className="text-[10px] font-medium text-stone-500 flex-shrink-0">
+                          {item.createdAt ? new Date(item.createdAt).toLocaleDateString() : ''}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-stone-600 mt-1 line-clamp-2">{item.message}</p>
+                    </Link>
                   ))}
                 </div>
               )}

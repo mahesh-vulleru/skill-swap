@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { CreditTransaction } from '../models/CreditTransaction';
 import { User } from '../models/User';
 import { AuthRequest } from '../middleware/authMiddleware';
+import { LedgerError, redeemCreditsAtomically } from '../services/creditLedgerService';
 
 export const getBalance = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -34,39 +35,43 @@ export const getBalance = async (req: AuthRequest, res: Response): Promise<void>
 export const redeemCredits = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const userId = req.user?._id;
-    const { perkName, cost } = req.body;
-
-    const user = await User.findById(userId);
-    if (!user) {
-      res.status(404).json({ success: false, message: 'User not found.' });
+    if (!userId) {
+      res.status(401).json({ success: false, message: 'Authentication required.' });
       return;
     }
 
-    if (user.credits < cost) {
-      res.status(400).json({ success: false, message: 'Insufficient credit balance.' });
-      return;
-    }
+    const { perkName, cost, referenceId, idempotencyKey } = req.body;
+    const headerIdempotencyKey = req.headers['idempotency-key'];
+    const resolvedIdempotencyKey =
+      typeof idempotencyKey === 'string'
+        ? idempotencyKey
+        : typeof headerIdempotencyKey === 'string'
+        ? headerIdempotencyKey
+        : undefined;
 
-    user.credits -= cost;
-    if (perkName === 'Verified Mentor Badge' && !user.badges.includes('Verified Mentor')) {
-      user.badges.push('Verified Mentor');
-    }
-    await user.save();
-
-    await CreditTransaction.create({
-      user: userId,
-      amount: cost,
-      type: 'spent',
-      description: `Redeemed reward: ${perkName}`,
+    const result = await redeemCreditsAtomically({
+      userId: String(userId),
+      perkName,
+      cost: Number(cost),
+      referenceId: typeof referenceId === 'string' ? referenceId : undefined,
+      idempotencyKey: resolvedIdempotencyKey,
     });
 
     res.status(200).json({
       success: true,
-      message: `Successfully redeemed '${perkName}'!`,
-      credits: user.credits,
-      badges: user.badges,
+      message: `Successfully redeemed '${String(perkName).trim()}'!`,
+      credits: result.credits,
+      badges: result.badges,
     });
   } catch (error: any) {
+    if (error instanceof LedgerError) {
+      res.status(error.statusCode).json({
+        success: false,
+        code: error.code,
+        message: error.message,
+      });
+      return;
+    }
     res.status(500).json({ success: false, message: error.message || 'Error redeeming credits.' });
   }
 };

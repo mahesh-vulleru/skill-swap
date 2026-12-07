@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { Send, Paperclip, MessageSquare, Circle, CheckCheck, ArrowLeft } from 'lucide-react';
+import { Send, Paperclip, MessageSquare, Circle, CheckCheck, ArrowLeft, Flag } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { Button } from '../../components/common/Button';
 import { Avatar } from '../../components/common/Avatar';
 import { Breadcrumbs } from '../../components/common/Breadcrumbs';
+import { ReportModal } from '../../components/common/ReportModal';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { api } from '../../services/api';
@@ -32,6 +33,11 @@ export const ChatPage: React.FC = () => {
   const [inputMessage, setInputMessage] = useState('');
   const [loading, setLoading] = useState(true);
   const [mobileView, setMobileView] = useState<'list' | 'chat'>('list');
+  const [reportTarget, setReportTarget] = useState<{
+    targetType: 'user' | 'message';
+    targetId: string;
+    targetLabel: string;
+  } | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const selectedPartnerRef = useRef<IUser | null>(null);
 
@@ -288,6 +294,23 @@ export const ChatPage: React.FC = () => {
                       </p>
                     </div>
                   </div>
+
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      setReportTarget({
+                        targetType: 'user',
+                        targetId: selectedPartner._id,
+                        targetLabel: selectedPartner.name,
+                      })
+                    }
+                    leftIcon={<Flag className="w-3.5 h-3.5 text-rose-500" />}
+                    className="text-stone-500 hover:text-rose-600"
+                  >
+                    Report User
+                  </Button>
                 </div>
 
                 {/* Message History Feed */}
@@ -326,10 +349,28 @@ export const ChatPage: React.FC = () => {
                           >
                             <p className="break-words">{msg.content}</p>
                             <div
-                              className={`text-[9px] mt-1 flex items-center justify-end gap-1 ${
+                              className={`text-[9px] mt-1 flex items-center justify-end gap-1.5 ${
                                 isMe ? 'text-emerald-200' : 'text-stone-400'
                               }`}
                             >
+                              {!isMe && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setReportTarget({
+                                      targetType: 'message',
+                                      targetId: msg._id,
+                                      targetLabel: `Message from ${selectedPartner.name}`,
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-0.5 text-stone-400 hover:text-rose-600 transition-colors"
+                                  title="Report message"
+                                  aria-label="Report message"
+                                >
+                                  <Flag className="w-2.5 h-2.5" />
+                                  <span>Report</span>
+                                </button>
+                              )}
                               <span>{formattedTime}</span>
                               {isMe && <CheckCheck className="w-3 h-3 text-action" />}
                             </div>
@@ -383,6 +424,16 @@ export const ChatPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {reportTarget && (
+        <ReportModal
+          isOpen={Boolean(reportTarget)}
+          onClose={() => setReportTarget(null)}
+          targetType={reportTarget.targetType}
+          targetId={reportTarget.targetId}
+          targetLabel={reportTarget.targetLabel}
+        />
+      )}
     </div>
   );
 };
