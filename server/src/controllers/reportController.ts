@@ -14,6 +14,7 @@ import {
 import { User } from '../models/User';
 import { Session } from '../models/Session';
 import { Message } from '../models/Message';
+import { extractRequestIp, recordAuditEvent } from '../services/auditService';
 
 const MAX_TEXT_LENGTH = 1000;
 
@@ -457,6 +458,7 @@ export const updateReportAdmin = async (req: AuthRequest, res: Response): Promis
       return;
     }
 
+    const previousStatus = report.status;
     report.status = transition.nextStatus;
     report.resolutionNotes = nextNotes;
     report.reviewedBy = req.user._id as mongoose.Types.ObjectId;
@@ -466,6 +468,24 @@ export const updateReportAdmin = async (req: AuthRequest, res: Response): Promis
     }
 
     await report.save();
+
+    await recordAuditEvent({
+      action: 'REPORT_STATUS_UPDATED',
+      category: 'moderation',
+      actorId: req.user._id.toString(),
+      actorName: req.user.name,
+      actorRole: req.user.role,
+      targetType: 'Report',
+      targetId: report._id.toString(),
+      targetLabel: `${report.targetType}: ${report.reason}`,
+      status: transition.nextStatus.toUpperCase(),
+      details: {
+        previousStatus,
+        nextStatus: transition.nextStatus,
+        resolutionNotes: nextNotes,
+      },
+      ipAddress: extractRequestIp(req),
+    });
 
     const updated = await Report.findById(report._id)
       .populate('reporter', 'name email avatar role')

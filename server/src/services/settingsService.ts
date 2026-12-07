@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { recordAuditEvent } from './auditService';
 import {
   DEFAULT_PLATFORM_SETTINGS,
   IPlatformSettings,
@@ -29,8 +30,10 @@ export const ALLOWED_SETTINGS_FIELDS = [
 export interface SettingsAuditEntry {
   action: 'PLATFORM_SETTINGS_UPDATED';
   actorId: string;
+  actorName?: string;
   actorRole: string;
   changedFields: Record<string, { previous: unknown; next: unknown }>;
+  ipAddress?: string;
   timestamp: string;
 }
 
@@ -192,7 +195,7 @@ export const getEffectivePlatformSettings = async (): Promise<PlatformSettingsVa
 
 /**
  * Audit hook for platform setting mutations.
- * TODO(PR 15): Persist this entry to the database-backed AuditLog service once PR 15 introduces it.
+ * Persists asynchronously to the AuditLog collection when MongoDB is connected.
  */
 export const recordSettingsAuditEvent = (entry: SettingsAuditEntry): SettingsAuditEntry => {
   if (process.env.NODE_ENV !== 'test') {
@@ -202,5 +205,18 @@ export const recordSettingsAuditEvent = (entry: SettingsAuditEntry): SettingsAud
       ).join(',')}`
     );
   }
+  void recordAuditEvent({
+    action: entry.action,
+    category: 'settings',
+    actorId: entry.actorId,
+    actorName: entry.actorName || 'Admin',
+    actorRole: entry.actorRole,
+    targetType: 'PlatformSettings',
+    targetId: 'global',
+    targetLabel: Object.keys(entry.changedFields).join(', ') || 'Platform Settings',
+    status: 'UPDATED',
+    details: { changedFields: entry.changedFields },
+    ipAddress: entry.ipAddress,
+  });
   return entry;
 };

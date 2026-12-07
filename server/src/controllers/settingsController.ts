@@ -13,6 +13,7 @@ import {
   sanitizeSettingsResponse,
   validateSettingsUpdatePayload,
 } from '../services/settingsService';
+import { extractRequestIp } from '../services/auditService';
 
 const getRuntimeInfo = () => ({
   jwtExpiresIn: config.jwtExpiresIn,
@@ -132,8 +133,10 @@ export const updatePlatformSettingsAdmin = async (
       recordSettingsAuditEvent({
         action: 'PLATFORM_SETTINGS_UPDATED',
         actorId: req.user._id.toString(),
+        actorName: req.user.name,
         actorRole: req.user.role,
         changedFields,
+        ipAddress: extractRequestIp(req),
         timestamp: new Date().toISOString(),
       });
     }

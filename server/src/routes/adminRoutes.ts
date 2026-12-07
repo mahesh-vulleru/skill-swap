@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { getAllUsersAdmin, updateUserStatusAdmin, deleteUserAdmin } from '../controllers/adminController';
 import { getReportsAdmin, updateReportAdmin } from '../controllers/reportController';
 import { getPlatformSettingsAdmin, updatePlatformSettingsAdmin } from '../controllers/settingsController';
+import { getAuditLogsAdmin } from '../controllers/auditController';
 import { authenticate, requireRole } from '../middleware/authMiddleware';
 
 const router = Router();
@@ -20,5 +21,7 @@ router.patch('/reports/:id', updateReportAdmin);
 
 router.get('/settings', getPlatformSettingsAdmin);
 router.put('/settings', updatePlatformSettingsAdmin);
+
+router.get('/audit-logs', getAuditLogsAdmin);
 
 export default router;
