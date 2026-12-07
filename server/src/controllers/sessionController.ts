@@ -4,6 +4,7 @@ import { User } from '../models/User';
 import { CreditTransaction } from '../models/CreditTransaction';
 import { Notification } from '../models/Notification';
 import { AuthRequest } from '../middleware/authMiddleware';
+import { getEffectivePlatformSettings } from '../services/settingsService';
 
 export const getSessions = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -55,6 +56,8 @@ export const createSession = async (req: AuthRequest, res: Response): Promise<vo
       return;
     }
 
+    const settings = await getEffectivePlatformSettings();
+
     const session = await Session.create({
       mentor: currentUserId,
       learner: partnerId,
@@ -63,7 +66,7 @@ export const createSession = async (req: AuthRequest, res: Response): Promise<vo
       date,
       time,
       durationMinutes: durationMinutes || 60,
-      mode: mode || 'Google Meet',
+      mode: mode || settings.defaultMeetingMode,
       meetingLink: `https://meet.google.com/ss-${Math.random().toString(36).substring(2, 7)}`,
       notes: notes || '',
       status: 'upcoming',
@@ -142,13 +145,16 @@ export const updateSessionStatus = async (req: AuthRequest, res: Response): Prom
 
     // If marked as completed, transfer / award credits & record transactions
     if (status === 'completed' && previousStatus !== 'completed') {
+      const settings = await getEffectivePlatformSettings();
+      const teachingReward = settings.sessionTeachingCredits;
+
       await User.findByIdAndUpdate(session.mentor, {
-        $inc: { credits: 10, sessionsCompleted: 1, reputationScore: 15 },
+        $inc: { credits: teachingReward, sessionsCompleted: 1, reputationScore: 15 },
       });
 
       await CreditTransaction.create({
         user: session.mentor,
-        amount: 10,
+        amount: teachingReward,
         type: 'earned',
         description: `Taught skill '${session.skill}' session with learner`,
         referenceId: session._id.toString(),
@@ -161,8 +167,8 @@ export const updateSessionStatus = async (req: AuthRequest, res: Response): Prom
       // Notify both participants
       await Notification.create({
         user: session.mentor,
-        title: 'Session Completed (+10 Credits)',
-        message: `You earned 10 credits for completing your mentorship session on '${session.skill}'!`,
+        title: `Session Completed (+${teachingReward} Credits)`,
+        message: `You earned ${teachingReward} credits for completing your mentorship session on '${session.skill}'!`,
         type: 'session_completed',
         link: '/credits',
       });

@@ -10,7 +10,8 @@
     "seed": "tsx src/utils/seedData.ts",
     "test": "tsx src/test/foundationTest.ts",
     "test:foundation": "tsx src/test/foundationTest.ts",
-    "test:matching": "tsx --test src/test/matchingService.test.ts"
+    "test:matching": "tsx --test src/test/matchingService.test.ts",
+    "test:settings": "tsx --test src/test/settings.test.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

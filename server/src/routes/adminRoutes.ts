@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { getAllUsersAdmin, updateUserStatusAdmin, deleteUserAdmin } from '../controllers/adminController';
+import { getPlatformSettingsAdmin, updatePlatformSettingsAdmin } from '../controllers/settingsController';
 import { authenticate, requireRole } from '../middleware/authMiddleware';
 
 const router = Router();
@@ -11,5 +12,8 @@ router.use(requireRole(['admin']));
 router.get('/users', getAllUsersAdmin);
 router.put('/users/:id', updateUserStatusAdmin);
 router.delete('/users/:id', deleteUserAdmin);
+
+router.get('/settings', getPlatformSettingsAdmin);
+router.put('/settings', updatePlatformSettingsAdmin);
 
 export default router;

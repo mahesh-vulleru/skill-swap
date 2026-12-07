@@ -3,6 +3,7 @@ import cors from 'cors';
 import morgan from 'morgan';
 import { config } from './config/env';
 import { errorHandler } from './middleware/errorMiddleware';
+import { maintenanceMiddleware } from './middleware/maintenanceMiddleware';
 
 // Route imports
 import healthRoutes from './routes/healthRoutes';
@@ -45,6 +46,9 @@ export const createApp = (): Application => {
   if (config.nodeEnv !== 'test') {
     app.use(morgan('dev'));
   }
+
+  // Maintenance mode gate (allows health, auth login/me, and admin routes)
+  app.use(maintenanceMiddleware);
 
   // API Routes
   app.use('/api', healthRoutes);
