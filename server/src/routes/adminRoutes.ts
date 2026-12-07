@@ -1,15 +1,8 @@
 import { Router } from 'express';
-import {
-  getAllUsersAdmin,
-  updateUserStatusAdmin,
-  deleteUserAdmin,
-  getAuditLogsAdmin,
-  getModerationReportsAdmin,
-  resolveModerationReportAdmin,
-  getPlatformSettingsAdmin,
-  updatePlatformSettingsAdmin,
-} from '../controllers/adminController';
+import { getAllUsersAdmin, updateUserStatusAdmin, deleteUserAdmin } from '../controllers/adminController';
 import { getReportsAdmin, updateReportAdmin } from '../controllers/reportController';
+import { getPlatformSettingsAdmin, updatePlatformSettingsAdmin } from '../controllers/settingsController';
+import { getAuditLogsAdmin } from '../controllers/auditController';
 import { authenticate, requireRole } from '../middleware/authMiddleware';
 
 const router = Router();
@@ -22,16 +15,13 @@ router.get('/users', getAllUsersAdmin);
 router.put('/users/:id', updateUserStatusAdmin);
 router.delete('/users/:id', deleteUserAdmin);
 
-router.get('/audit-logs', getAuditLogsAdmin);
-
-router.get('/moderation', getModerationReportsAdmin);
-router.put('/moderation/:id', resolveModerationReportAdmin);
+router.get('/reports', getReportsAdmin);
+router.put('/reports/:id', updateReportAdmin);
+router.patch('/reports/:id', updateReportAdmin);
 
 router.get('/settings', getPlatformSettingsAdmin);
 router.put('/settings', updatePlatformSettingsAdmin);
 
-router.get('/reports', getReportsAdmin);
-router.put('/reports/:id', updateReportAdmin);
-router.patch('/reports/:id', updateReportAdmin);
+router.get('/audit-logs', getAuditLogsAdmin);
 
 export default router;

@@ -1,104 +1,87 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   FileText,
-  Activity,
-  RefreshCw,
-  Search,
-  AlertCircle,
   ShieldCheck,
+  Activity,
+  Search,
+  RefreshCw,
+  ChevronLeft,
+  ChevronRight,
+  AlertTriangle,
 } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { Card } from '../../components/common/Card';
 import { Badge } from '../../components/common/Badge';
-import { Button } from '../../components/common/Button';
-import { Input } from '../../components/common/Input';
-import { Select } from '../../components/common/Select';
 import { Breadcrumbs } from '../../components/common/Breadcrumbs';
-import { SkeletonRow } from '../../components/common/Skeleton';
-import { EmptyState } from '../../components/common/EmptyState';
-import { api } from '../../services/api';
+import { Button } from '../../components/common/Button';
+import { fetchAuditLogsAdmin, IAuditLogEntry } from '../../services/auditService';
 
-interface AuditLogActor {
-  _id: string;
-  name?: string;
-  email?: string;
-  role?: string;
-}
+const CATEGORY_OPTIONS = [
+  { value: 'all', label: 'All Categories' },
+  { value: 'user_management', label: 'User Management' },
+  { value: 'moderation', label: 'Moderation' },
+  { value: 'settings', label: 'Platform Settings' },
+  { value: 'security', label: 'Security' },
+  { value: 'system', label: 'System' },
+] as const;
 
-interface AuditLogEntry {
-  _id: string;
-  actor: AuditLogActor | string | null;
-  action: string;
-  targetType: string;
-  targetId: string;
-  metadata?: Record<string, any>;
-  timestamp: string;
-}
-
-const formatMetadataSummary = (metadata?: Record<string, any>): string => {
-  if (!metadata || Object.keys(metadata).length === 0) return '—';
-  try {
-    if (Array.isArray(metadata.changes)) {
-      return metadata.changes
-        .map((c: any) => `${c.key}: ${String(c.before ?? 'unset')} -> ${String(c.after)}`)
-        .join(', ');
-    }
-    if (metadata.email) {
-      return `${metadata.email}${metadata.after?.status ? ` (${metadata.after.status})` : ''}`;
-    }
-    if (metadata.resolutionNotes) {
-      return metadata.resolutionNotes;
-    }
-    return JSON.stringify(metadata);
-  } catch {
-    return '—';
+const getStatusBadgeClasses = (status: string): string => {
+  const upper = status.toUpperCase();
+  if (upper.includes('DELETE') || upper.includes('SUSPEND') || upper.includes('FAIL')) {
+    return 'bg-rose-50 text-rose-700';
   }
+  if (upper.includes('DISMISS') || upper.includes('PENDING') || upper.includes('WARN')) {
+    return 'bg-amber-50 text-amber-700';
+  }
+  return 'bg-emerald-50 text-emerald-700';
 };
 
 export const AdminAuditLogsPage: React.FC = () => {
-  const [logs, setLogs] = useState<AuditLogEntry[]>([]);
+  const [logs, setLogs] = useState<IAuditLogEntry[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
-  const [search, setSearch] = useState('');
-  const [targetType, setTargetType] = useState('all');
-  const [loading, setLoading] = useState(true);
+  const [category, setCategory] = useState<string>('all');
+  const [searchInput, setSearchInput] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchLogs = useCallback(async () => {
-    setLoading(true);
+  const loadLogs = useCallback(async () => {
+    setIsLoading(true);
     setError(null);
     try {
-      const params = new URLSearchParams();
-      params.set('page', String(page));
-      params.set('limit', '25');
-      if (targetType !== 'all') params.set('targetType', targetType);
-      if (search.trim()) params.set('search', search.trim());
-
-      const res = await api.get(`/admin/audit-logs?${params.toString()}`);
-      if (res.data?.success) {
-        setLogs(res.data.logs || []);
-        setTotal(res.data.total ?? (res.data.logs || []).length);
-        setTotalPages(res.data.totalPages || 1);
-      } else {
-        setError(res.data?.message || 'Failed to load audit logs.');
-      }
+      const response = await fetchAuditLogsAdmin({
+        page,
+        limit: 20,
+        category: category === 'all' ? undefined : category,
+        search: appliedSearch || undefined,
+      });
+      setLogs(response.logs || []);
+      setTotal(response.total || 0);
+      setTotalPages(response.totalPages || 1);
     } catch (err: any) {
-      setError(err?.message || 'Failed to load audit logs.');
+      setError(err?.response?.data?.message || 'Unable to load persistent audit logs.');
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
-  }, [page, targetType, search]);
+  }, [page, category, appliedSearch]);
 
   useEffect(() => {
-    fetchLogs();
-  }, [fetchLogs]);
+    void loadLogs();
+  }, [loadLogs]);
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setPage(1);
+    setAppliedSearch(searchInput.trim());
+  };
 
   return (
     <div className="min-h-screen bg-stone-100 flex flex-col font-sans">
       <Header
         title="System Audit Logs"
-        subtitle="Immutable administrative event ledger for user governance, moderation, and platform settings"
+        subtitle="Security event logs, administrative privilege operations, and persistent audit trails"
       />
 
       <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6">
@@ -110,183 +93,159 @@ export const AdminAuditLogsPage: React.FC = () => {
         />
 
         {/* Status Banner */}
-        <div className="p-5 rounded-2xl bg-purple-900/10 border border-purple-300 text-purple-950 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <div className="p-2.5 rounded-xl bg-purple-100 border border-purple-300 text-purple-800 flex-shrink-0">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-base font-bold text-stone-900">Persistent Database Audit Trail</h3>
-                <Badge variant="emerald" size="sm">Live ({total} Events)</Badge>
-              </div>
-              <p className="text-xs text-stone-600 mt-1 max-w-2xl leading-relaxed">
-                Every user role/status update, account deletion, moderation resolution, and platform setting modification is automatically recorded here.
-              </p>
-            </div>
+        <div className="p-6 rounded-2xl bg-purple-900/10 border border-purple-300 text-purple-950 shadow-sm flex items-start gap-3.5">
+          <div className="p-2.5 rounded-xl bg-purple-100 border border-purple-300 text-purple-800 flex-shrink-0">
+            <ShieldCheck className="w-6 h-6" />
           </div>
-
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={fetchLogs}
-            isLoading={loading}
-            leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
-            className="self-end sm:self-auto flex-shrink-0"
-          >
-            Refresh
-          </Button>
+          <div>
+            <div className="flex items-center gap-2">
+              <h3 className="text-base font-bold text-stone-900">Persistent MongoDB Audit Trail</h3>
+              <Badge variant="forest" size="sm">Live Database Journaling</Badge>
+            </div>
+            <p className="text-xs text-stone-600 mt-1 max-w-2xl leading-relaxed">
+              Administrative user updates, moderation decisions, and platform settings mutations are persisted to the immutable AuditLog collection with actor attribution and request telemetry.
+            </p>
+          </div>
         </div>
 
-        {/* Filters & Table */}
-        <Card className="p-6 bg-white space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-stone-100">
+        {/* Audit Log Table */}
+        <Card className="p-6 bg-white">
+          <div className="pb-4 border-b border-stone-100 mb-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div>
               <h3 className="text-base font-bold text-stone-900 flex items-center gap-2">
-                <FileText className="w-4 h-4 text-purple-700" /> Administrative Event Log
+                <FileText className="w-4 h-4 text-purple-700" /> Recent Administrative & Security Events
               </h3>
-              <p className="text-xs text-stone-500">Chronological trail sorted newest first</p>
+              <p className="text-xs text-stone-500">
+                Showing {logs.length} of {total} recorded audit events
+              </p>
             </div>
-            <Badge variant="forest" size="sm">
-              <Activity className="w-3.5 h-3.5" /> Live Database
-            </Badge>
-          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="sm:col-span-2">
-              <Input
-                type="text"
-                placeholder="Search by action, target ID, or actor..."
-                value={search}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <form onSubmit={handleSearchSubmit} className="relative">
+                <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  placeholder="Search action, actor, target..."
+                  className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-stone-200 bg-stone-50 text-stone-800 focus:outline-none focus:ring-2 focus:ring-purple-500/30"
+                />
+              </form>
+
+              <select
+                value={category}
                 onChange={(e) => {
                   setPage(1);
-                  setSearch(e.target.value);
+                  setCategory(e.target.value);
                 }}
-                leftIcon={<Search className="w-4 h-4" />}
-              />
-            </div>
-            <Select
-              value={targetType}
-              onChange={(e) => {
-                setPage(1);
-                setTargetType(e.target.value);
-              }}
-              options={[
-                { value: 'all', label: 'All Target Types' },
-                { value: 'user', label: 'User Governance' },
-                { value: 'moderation_report', label: 'Moderation Reports' },
-                { value: 'platform_setting', label: 'Platform Settings' },
-                { value: 'report', label: 'User Reports' },
-              ]}
-            />
-          </div>
+                className="px-3 py-1.5 text-xs rounded-lg border border-stone-200 bg-stone-50 text-stone-800 focus:outline-none focus:ring-2 focus:ring-purple-500/30"
+              >
+                {CATEGORY_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
 
-          {loading ? (
-            <div className="space-y-3">
-              <SkeletonRow />
-              <SkeletonRow />
-              <SkeletonRow />
-            </div>
-          ) : error ? (
-            <div className="p-5 rounded-xl bg-rose-50 border border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-start gap-2.5 text-rose-800">
-                <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
-                <div>
-                  <p className="text-xs font-bold">Unable to load audit logs</p>
-                  <p className="text-[11px] text-rose-700 mt-0.5">{error}</p>
-                </div>
-              </div>
               <Button
                 variant="outline"
                 size="sm"
-                onClick={fetchLogs}
-                leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+                onClick={() => void loadLogs()}
+                disabled={isLoading}
+                className="text-xs"
               >
-                Retry
+                <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${isLoading ? 'animate-spin' : ''}`} />
+                Refresh
               </Button>
-            </div>
-          ) : logs.length === 0 ? (
-            <EmptyState
-              title="No Audit Logs Recorded"
-              description="Administrative actions such as user updates, moderation resolutions, and setting changes will appear here once performed."
-            />
-          ) : (
-            <>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse min-w-[700px]">
-                  <thead>
-                    <tr className="border-b border-stone-200/80 text-[11px] font-bold uppercase tracking-wider text-stone-400">
-                      <th className="pb-3">Action</th>
-                      <th className="pb-3">Actor</th>
-                      <th className="pb-3">Target</th>
-                      <th className="pb-3">Metadata</th>
-                      <th className="pb-3 text-right">Timestamp</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-stone-100 text-xs">
-                    {logs.map((entry) => {
-                      const actorObj =
-                        entry.actor && typeof entry.actor === 'object' ? entry.actor : null;
-                      return (
-                        <tr key={entry._id} className="hover:bg-stone-50/80">
-                          <td className="py-3 font-mono font-semibold text-stone-900">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-800 border border-purple-200/70">
-                              {entry.action}
-                            </span>
-                          </td>
-                          <td className="py-3 text-stone-700">
-                            <div className="font-semibold">
-                              {actorObj?.name || 'Administrator'}
-                            </div>
-                            {actorObj?.email && (
-                              <div className="text-[11px] text-stone-400">{actorObj.email}</div>
-                            )}
-                          </td>
-                          <td className="py-3 font-mono">
-                            <span className="text-purple-800 font-semibold">{entry.targetType}</span>
-                            <div className="text-[11px] text-stone-400 truncate max-w-[180px]">
-                              {entry.targetId}
-                            </div>
-                          </td>
-                          <td className="py-3 text-stone-600 max-w-[260px] truncate">
-                            {formatMetadataSummary(entry.metadata)}
-                          </td>
-                          <td className="py-3 text-right text-stone-400 font-mono whitespace-nowrap">
-                            {new Date(entry.timestamp).toLocaleString()}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
 
-              {totalPages > 1 && (
-                <div className="pt-4 border-t border-stone-100 flex items-center justify-between text-xs text-stone-500">
-                  <span>
-                    Page {page} of {totalPages}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={page <= 1}
-                      onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    >
-                      Previous
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={page >= totalPages}
-                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    >
-                      Next
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </>
+              <Badge variant="forest" size="sm">
+                <Activity className="w-3.5 h-3.5" /> Live Stream
+              </Badge>
+            </div>
+          </div>
+
+          {error && (
+            <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse min-w-[680px]">
+              <thead>
+                <tr className="border-b border-stone-200/80 text-[11px] font-bold uppercase tracking-wider text-stone-400">
+                  <th className="pb-3">Event Type</th>
+                  <th className="pb-3">Category</th>
+                  <th className="pb-3">Origin / Actor</th>
+                  <th className="pb-3">Target Object</th>
+                  <th className="pb-3">Result Status</th>
+                  <th className="pb-3 text-right">Timestamp</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100 text-xs font-mono">
+                {isLoading ? (
+                  <tr>
+                    <td colSpan={6} className="py-10 text-center text-stone-400 font-sans">
+                      Loading audit log entries...
+                    </td>
+                  </tr>
+                ) : logs.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-10 text-center text-stone-400 font-sans">
+                      No persistent audit log entries match the current filters.
+                    </td>
+                  </tr>
+                ) : (
+                  logs.map((entry) => (
+                    <tr key={entry.id} className="hover:bg-stone-50/80">
+                      <td className="py-3 font-semibold text-stone-900">{entry.action}</td>
+                      <td className="py-3 text-stone-500">{entry.category}</td>
+                      <td className="py-3 text-stone-600">
+                        {entry.actorName} ({entry.actorRole})
+                      </td>
+                      <td className="py-3 text-purple-800 font-semibold">{entry.targetLabel}</td>
+                      <td className="py-3">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${getStatusBadgeClasses(entry.status)}`}
+                        >
+                          {entry.status}
+                        </span>
+                      </td>
+                      <td className="py-3 text-right text-stone-400">
+                        {new Date(entry.createdAt).toLocaleString()}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {totalPages > 1 && (
+            <div className="mt-5 pt-4 border-t border-stone-100 flex items-center justify-between text-xs text-stone-500">
+              <span>
+                Page {page} of {totalPages}
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page <= 1 || isLoading}
+                  onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+                >
+                  <ChevronLeft className="w-3.5 h-3.5 mr-1" /> Prev
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page >= totalPages || isLoading}
+                  onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
+                >
+                  Next <ChevronRight className="w-3.5 h-3.5 ml-1" />
+                </Button>
+              </div>
+            </div>
           )}
         </Card>
       </div>

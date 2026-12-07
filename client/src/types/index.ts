@@ -188,3 +188,20 @@ export interface IReportCounts {
   total: number;
 }
 
+export type MeetingMode = 'Google Meet' | 'Zoom' | 'SkillSwap Live Video';
+
+export interface IPlatformSettings {
+  welcomeCredits: number;
+  sessionTeachingCredits: number;
+  reviewBonusCredits: number;
+  defaultMeetingMode: MeetingMode;
+  maintenanceMode: boolean;
+  maintenanceMessage: string;
+  updatedBy?: Pick<IUser, '_id' | 'name' | 'email' | 'role'> | string | null;
+  updatedAt?: string | null;
+}
+
+export interface ISettingsRuntimeInfo {
+  jwtExpiresIn: string;
+  environment: string;
+}

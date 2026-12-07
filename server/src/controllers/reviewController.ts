@@ -3,6 +3,8 @@ import { Review } from '../models/Review';
 import { User } from '../models/User';
 import { CreditTransaction } from '../models/CreditTransaction';
 import { AuthRequest } from '../middleware/authMiddleware';
+import { createAndEmitNotification } from '../services/notificationService';
+import { getEffectivePlatformSettings } from '../services/settingsService';
 
 export const getReviewsForUser = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -62,23 +64,50 @@ export const createReview = async (req: AuthRequest, res: Response): Promise<voi
       $inc: { reviewCount: 1, reputationScore: Number(rating) * 5 },
     });
 
-    // Award +2 bonus credits to the reviewer for contributing feedback to the platform
-    if (reviewerId) {
+    const settings = await getEffectivePlatformSettings();
+    const reviewBonus = settings.reviewBonusCredits;
+
+    // Award configured bonus credits to the reviewer for contributing feedback to the platform
+    if (reviewerId && reviewBonus > 0) {
       await User.findByIdAndUpdate(reviewerId, {
-        $inc: { credits: 2, reputationScore: 2 },
+        $inc: { credits: reviewBonus, reputationScore: reviewBonus },
       });
 
       await CreditTransaction.create({
         user: reviewerId,
-        amount: 2,
+        amount: reviewBonus,
         type: 'bonus',
         description: `Review bonus for evaluating session partner`,
         referenceId: review._id.toString(),
       });
     }
 
+    // Notify reviewee and reviewer (non-blocking)
+    await createAndEmitNotification({
+      user: revieweeId,
+      title: `New ${Number(rating)}-Star Review`,
+      message: `${req.user?.name || 'A peer'} left a review for your '${skillSwapped || 'Skill Exchange'}' session.`,
+      type: 'review_received',
+      link: '/reviews',
+    });
+
+    if (reviewerId) {
+      await createAndEmitNotification({
+        user: reviewerId,
+        title: 'Review Bonus (+2 Credits)',
+        message: 'You earned +2 bonus credits for submitting a verified peer review!',
+        type: 'credits_awarded',
+        link: '/credits',
+      });
+    }
+
     const populated = await Review.findById(review._id).populate('reviewer', 'name avatar role');
-    res.status(201).json({ success: true, message: 'Review submitted successfully! (+2 bonus credits earned)', review: populated });
+    const bonusSuffix = reviewBonus > 0 ? ` (+${reviewBonus} bonus credits earned)` : '';
+    res.status(201).json({
+      success: true,
+      message: `Review submitted successfully!${bonusSuffix}`,
+      review: populated,
+    });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message || 'Error submitting review.' });
   }

@@ -1,61 +1,92 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
-export type AuditTargetType =
-  | 'user'
-  | 'moderation_report'
-  | 'report'
-  | 'platform_setting'
-  | 'session'
-  | 'system';
+export type AuditCategory = 'settings' | 'user_management' | 'moderation' | 'security' | 'system';
 
 export interface IAuditLog extends Document {
-  actor: mongoose.Types.ObjectId;
   action: string;
-  targetType: AuditTargetType;
-  targetId: string;
-  metadata: Record<string, any>;
-  timestamp: Date;
+  category: AuditCategory;
+  actor?: mongoose.Types.ObjectId | null;
+  actorName: string;
+  actorRole: string;
+  targetType: string;
+  targetId?: string;
+  targetLabel: string;
+  status: string;
+  details?: Record<string, unknown>;
+  ipAddress?: string;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
-const AuditLogSchema = new Schema<IAuditLog>(
+const auditLogSchema = new Schema<IAuditLog>(
   {
-    actor: {
-      type: Schema.Types.ObjectId,
-      ref: 'User',
-      required: true,
-      index: true,
-    },
     action: {
       type: String,
       required: true,
       trim: true,
       index: true,
     },
-    targetType: {
+    category: {
       type: String,
-      enum: ['user', 'moderation_report', 'report', 'platform_setting', 'session', 'system'],
+      enum: ['settings', 'user_management', 'moderation', 'security', 'system'],
       required: true,
+      default: 'system',
       index: true,
     },
-    targetId: {
+    actor: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    actorName: {
       type: String,
       required: true,
       trim: true,
-      index: true,
+      default: 'System',
     },
-    metadata: {
+    actorRole: {
+      type: String,
+      required: true,
+      trim: true,
+      default: 'system',
+    },
+    targetType: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    targetId: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    targetLabel: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    status: {
+      type: String,
+      required: true,
+      trim: true,
+      default: 'SUCCESS',
+    },
+    details: {
       type: Schema.Types.Mixed,
       default: {},
     },
-    timestamp: {
-      type: Date,
-      default: Date.now,
-      index: true,
+    ipAddress: {
+      type: String,
+      trim: true,
+      default: '',
     },
   },
-  { timestamps: false }
+  {
+    timestamps: true,
+  }
 );
 
-AuditLogSchema.index({ timestamp: -1 });
+auditLogSchema.index({ createdAt: -1 });
+auditLogSchema.index({ category: 1, createdAt: -1 });
 
-export const AuditLog = mongoose.model<IAuditLog>('AuditLog', AuditLogSchema);
+export const AuditLog = mongoose.model<IAuditLog>('AuditLog', auditLogSchema);

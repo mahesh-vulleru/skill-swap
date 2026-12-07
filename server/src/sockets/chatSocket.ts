@@ -1,18 +1,63 @@
 import { Server, Socket } from 'socket.io';
 import { Message } from '../models/Message';
 
+let activeIo: Server | null = null;
+const onlineUsers = new Map<string, Set<string>>(); // userId -> Set<socketId>
+
+export const setSocketServer = (io: Server | null): void => {
+  activeIo = io;
+  if (!io) {
+    onlineUsers.clear();
+  }
+};
+
+export const isUserOnline = (userId: string): boolean => {
+  const cleanId = String(userId || '').trim();
+  if (!cleanId) return false;
+  if ((onlineUsers.get(cleanId)?.size ?? 0) > 0) return true;
+  const room = activeIo?.sockets?.adapter?.rooms?.get(`user:${cleanId}`);
+  return Boolean(room && room.size > 0);
+};
+
+/**
+ * Emits a `notification_received` event to the target user's Socket.IO room if online.
+ * Never throws so HTTP workflows remain resilient if sockets are unavailable.
+ */
+export const emitNotificationToUser = (userId: string, notification: unknown): boolean => {
+  try {
+    const cleanId = String(userId || '').trim();
+    if (!cleanId || !activeIo || !isUserOnline(cleanId)) {
+      return false;
+    }
+
+    activeIo.to(`user:${cleanId}`).emit('notification_received', notification);
+    return true;
+  } catch (err) {
+    console.warn('[Socket.IO] Non-blocking notification emit failed:', err);
+    return false;
+  }
+};
+
 export const setupSocket = (io: Server): void => {
-  const onlineUsers = new Map<string, string>(); // userId -> socketId
+  setSocketServer(io);
 
   io.on('connection', (socket: Socket) => {
     console.log(`[Socket.IO] Client connected: ${socket.id}`);
 
     socket.on('user_connected', (userId: string) => {
-      if (!userId) return;
-      onlineUsers.set(userId, socket.id);
-      socket.join(`user:${userId}`);
+      const cleanId = String(userId || '').trim();
+      if (!cleanId) return;
+
+      let sockets = onlineUsers.get(cleanId);
+      if (!sockets) {
+        sockets = new Set<string>();
+        onlineUsers.set(cleanId, sockets);
+      }
+      sockets.add(socket.id);
+
+      socket.join(`user:${cleanId}`);
       io.emit('online_users', Array.from(onlineUsers.keys()));
-      console.log(`[Socket.IO] User registered online: ${userId}`);
+      console.log(`[Socket.IO] User registered online: ${cleanId}`);
     });
 
     socket.on('join_chat', (chatRoom: string) => {
@@ -55,9 +100,12 @@ export const setupSocket = (io: Server): void => {
     });
 
     socket.on('disconnect', () => {
-      for (const [userId, socketId] of onlineUsers.entries()) {
-        if (socketId === socket.id) {
-          onlineUsers.delete(userId);
+      for (const [userId, sockets] of onlineUsers.entries()) {
+        if (sockets.has(socket.id)) {
+          sockets.delete(socket.id);
+          if (sockets.size === 0) {
+            onlineUsers.delete(userId);
+          }
           break;
         }
       }

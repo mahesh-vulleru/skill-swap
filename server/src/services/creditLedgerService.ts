@@ -256,6 +256,7 @@ export interface CompleteSessionParams {
   sessionId: string;
   actorUserId: string;
   isAdmin: boolean;
+  mentorCredits?: number;
 }
 
 export interface CompleteSessionResult {
@@ -338,10 +339,15 @@ export const completeSessionAtomically = async (
         }
         registerRollback(() => store.revertSessionStatus(params.sessionId, previousStatus));
 
+        const rewardCredits =
+          typeof params.mentorCredits === 'number' && params.mentorCredits >= 0
+            ? params.mentorCredits
+            : MENTOR_SESSION_CREDITS;
+
         const updatedMentor = await store.incrementUserStats(
           mentorId,
           {
-            credits: MENTOR_SESSION_CREDITS,
+            credits: rewardCredits,
             sessionsCompleted: 1,
             reputationScore: MENTOR_SESSION_REPUTATION,
           },
@@ -352,7 +358,7 @@ export const completeSessionAtomically = async (
         }
         registerRollback(async () => {
           await store.incrementUserStats(mentorId, {
-            credits: -MENTOR_SESSION_CREDITS,
+            credits: -rewardCredits,
             sessionsCompleted: -1,
             reputationScore: -MENTOR_SESSION_REPUTATION,
           });
@@ -361,7 +367,7 @@ export const completeSessionAtomically = async (
         const ledgerEntry = await store.createCreditTransaction(
           {
             user: completedSession.mentor,
-            amount: MENTOR_SESSION_CREDITS,
+            amount: rewardCredits,
             type: 'earned',
             description: `Taught skill '${completedSession.skill}' session with learner`,
             referenceId: String(completedSession._id),
