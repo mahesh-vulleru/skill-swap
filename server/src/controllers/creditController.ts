@@ -3,6 +3,7 @@ import { CreditTransaction } from '../models/CreditTransaction';
 import { User } from '../models/User';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { LedgerError, redeemCreditsAtomically } from '../services/creditLedgerService';
+import { createAndEmitNotification } from '../services/notificationService';
 
 export const getBalance = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -55,6 +56,14 @@ export const redeemCredits = async (req: AuthRequest, res: Response): Promise<vo
       cost: Number(cost),
       referenceId: typeof referenceId === 'string' ? referenceId : undefined,
       idempotencyKey: resolvedIdempotencyKey,
+    });
+
+    await createAndEmitNotification({
+      user: userId,
+      title: 'Perk Redeemed',
+      message: `Successfully redeemed '${String(perkName).trim()}' for ${Number(cost)} credits.`,
+      type: 'credits_awarded',
+      link: '/credits',
     });
 
     res.status(200).json({
