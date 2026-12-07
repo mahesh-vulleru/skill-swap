@@ -9,7 +9,9 @@
     "start": "node dist/server.js",
     "seed": "tsx src/utils/seedData.ts",
     "test": "tsx src/test/foundationTest.ts",
-    "test:foundation": "tsx src/test/foundationTest.ts"
+    "test:foundation": "tsx src/test/foundationTest.ts",
+    "test:availability": "tsx --test src/test/availabilityService.test.ts",
+    "test:conflicts": "tsx --test src/test/sessionConflicts.test.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
