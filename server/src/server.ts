@@ -26,6 +26,7 @@ const startServer = async () => {
   });
 
   setupSocket(io);
+  app.set('io', io);
 
   // Connect to MongoDB
   await connectDB();
