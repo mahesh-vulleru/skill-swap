@@ -25,6 +25,13 @@ import { useAuth } from '../../context/AuthContext';
 import { api } from '../../services/api';
 import { ISession, IMatchResult } from '../../types';
 
+interface CreditSummary {
+  balance: number;
+  totalEarned: number;
+  totalSpent: number;
+  reputationScore: number;
+}
+
 export const DashboardPage: React.FC = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -32,6 +39,7 @@ export const DashboardPage: React.FC = () => {
   const [upcomingSessions, setUpcomingSessions] = useState<ISession[]>([]);
   const [upcomingSessionsTotal, setUpcomingSessionsTotal] = useState(0);
   const [matches, setMatches] = useState<IMatchResult[]>([]);
+  const [creditSummary, setCreditSummary] = useState<CreditSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [retrying, setRetrying] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,9 +54,10 @@ export const DashboardPage: React.FC = () => {
     setError(null);
 
     try {
-      const [sessResult, matchResult] = await Promise.allSettled([
+      const [sessResult, matchResult, creditsResult] = await Promise.allSettled([
         api.get('/sessions?status=upcoming'),
         api.get('/matches'),
+        api.get('/credits/balance'),
       ]);
 
       if (!isMountedRef.current) return;
@@ -78,8 +87,20 @@ export const DashboardPage: React.FC = () => {
         failedSections.push('recommended partners');
       }
 
+      if (creditsResult.status === 'fulfilled' && creditsResult.value.data?.success) {
+        const data = creditsResult.value.data;
+        setCreditSummary({
+          balance: typeof data.balance === 'number' ? data.balance : 0,
+          totalEarned: typeof data.totalEarned === 'number' ? data.totalEarned : 0,
+          totalSpent: typeof data.totalSpent === 'number' ? data.totalSpent : 0,
+          reputationScore: typeof data.reputationScore === 'number' ? data.reputationScore : 100,
+        });
+      } else {
+        failedSections.push('credit summary');
+      }
+
       if (failedSections.length > 0) {
-        setError(`Could not load ${failedSections.join(' and ')}. Please try again.`);
+        setError(`Could not load ${failedSections.join(', ')}. Please try again.`);
       }
     } catch (err: any) {
       if (isMountedRef.current) {
@@ -100,6 +121,9 @@ export const DashboardPage: React.FC = () => {
       isMountedRef.current = false;
     };
   }, [fetchDashboardData]);
+
+  const displayCredits = creditSummary?.balance ?? user?.credits ?? 0;
+  const displayReputation = creditSummary?.reputationScore ?? user?.reputationScore ?? 100;
 
   return (
     <div className="min-h-screen bg-cream-100 flex flex-col">
@@ -144,7 +168,7 @@ export const DashboardPage: React.FC = () => {
                 Ready to trade skills today?
               </h2>
               <p className="mt-2 text-xs sm:text-sm text-emerald-100/90 leading-relaxed">
-                You have <span className="font-bold text-action">{user?.credits ?? 0} Learning Credits</span>. Schedule a 1-on-1 session to level up your craft or teach a peer to earn more credits.
+                You have <span className="font-bold text-action">{displayCredits} Learning Credits</span>. Schedule a 1-on-1 session to level up your craft or teach a peer to earn more credits.
               </p>
             </div>
 
@@ -180,8 +204,13 @@ export const DashboardPage: React.FC = () => {
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-stone-500 uppercase tracking-wide truncate">Credit Balance</p>
                 <div className="text-2xl font-extrabold text-stone-900 font-['Plus_Jakarta_Sans']">
-                  {user?.credits ?? 0}
+                  {displayCredits}
                 </div>
+                {creditSummary && (
+                  <p className="text-[11px] text-stone-500 truncate">
+                    +{creditSummary.totalEarned} earned · -{creditSummary.totalSpent} spent
+                  </p>
+                )}
                 <Link to="/credits" className="text-[11px] font-bold text-action hover:underline mt-0.5 inline-block">
                   View Ledger & Perks →
                 </Link>
@@ -225,7 +254,7 @@ export const DashboardPage: React.FC = () => {
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-stone-500 uppercase tracking-wide truncate">Reputation Score</p>
                 <div className="text-2xl font-extrabold text-stone-900 font-['Plus_Jakarta_Sans'] flex items-center gap-2">
-                  {user?.reputationScore ?? 100}
+                  {displayReputation}
                   <span className="text-xs font-bold text-amber-500 flex items-center">
                     <Star className="w-3.5 h-3.5 fill-amber-400" /> {user?.rating ?? 5.0}
                   </span>
