@@ -2,13 +2,14 @@ import mongoose from 'mongoose';
 import { config } from './env';
 
 /**
- * Connects to MongoDB.
+ * Establishes the MongoDB connection.
  *
- * Replica-Set & Transaction Note:
- * Multi-document ACID transactions in `creditLedgerService` require MongoDB running as a
- * replica set (e.g., MongoDB Atlas or local `mongod --replSet rs0`). When connected to a
- * standalone local `mongod` instance, ledger operations automatically fall back to atomic
- * conditional transitions + reverse-ordered compensation rollbacks + unique partial indexes.
+ * Concurrency & Transactions Note:
+ * Multi-document MongoDB ACID transactions (used in `sessionBookingService` and `creditLedgerService`)
+ * require MongoDB running as a replica set (e.g., MongoDB Atlas or local `mongod --replSet rs0` +
+ * `rs.initiate()`). When connected to a standalone local `mongod` instance, booking operations fall
+ * back to sorted per-participant mutex serialization + MongoDB partial unique indexes, and ledger
+ * operations fall back to atomic conditional transitions + reverse-ordered compensation rollbacks.
  */
 export const connectDB = async (): Promise<void> => {
   try {

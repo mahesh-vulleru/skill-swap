@@ -3,8 +3,14 @@ import { io, Socket } from 'socket.io-client';
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000';
 
 let socket: Socket | null = null;
+let activeUserId: string | undefined;
+let lastRegisteredUserId: string | undefined;
 
 export const getSocket = (userId?: string): Socket => {
+  if (userId) {
+    activeUserId = userId;
+  }
+
   if (!socket) {
     socket = io(SOCKET_URL, {
       autoConnect: true,
@@ -13,16 +19,21 @@ export const getSocket = (userId?: string): Socket => {
 
     socket.on('connect', () => {
       console.log('[Socket] Connected to server:', socket?.id);
-      if (userId) {
-        socket?.emit('user_connected', userId);
+      if (activeUserId) {
+        socket?.emit('user_connected', activeUserId);
+        lastRegisteredUserId = activeUserId;
       }
+    });
+
+    socket.on('disconnect', () => {
+      lastRegisteredUserId = undefined;
     });
   }
 
-  if (userId && socket.connected) {
+  if (userId && socket.connected && lastRegisteredUserId !== userId) {
     socket.emit('user_connected', userId);
+    lastRegisteredUserId = userId;
   }
 
   return socket;
 };
-

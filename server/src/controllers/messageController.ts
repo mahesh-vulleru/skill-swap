@@ -107,6 +107,14 @@ export const sendMessage = async (req: AuthRequest, res: Response): Promise<void
       .populate('sender', 'name avatar')
       .populate('receiver', 'name avatar');
 
+    const io = req.app.get('io');
+    if (io && populated) {
+      io.to(`user:${receiverId}`).emit('receive_message', populated);
+      if (senderId) {
+        io.to(`user:${senderId}`).emit('message_sent', populated);
+      }
+    }
+
     res.status(201).json({ success: true, message: populated });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message || 'Error sending message.' });
