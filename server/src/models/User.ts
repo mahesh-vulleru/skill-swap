@@ -17,6 +17,7 @@ export interface IUser extends Document {
   coverImage?: string;
   bio: string;
   location: string;
+  timezone: string;
   role: UserRole;
   credits: number;
   rating: number;
@@ -47,6 +48,7 @@ const UserSchema = new Schema<IUser>(
     },
     bio: { type: String, default: 'Passionate about learning and exchanging skills on SkillSwap!' },
     location: { type: String, default: 'San Francisco, CA' },
+    timezone: { type: String, default: 'UTC' },
     role: {
       type: String,
       enum: ['learner', 'mentor', 'learner_mentor', 'admin'],

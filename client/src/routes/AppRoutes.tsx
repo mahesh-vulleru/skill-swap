@@ -30,7 +30,7 @@ import { AdminSettingsPage } from '../pages/admin/AdminSettingsPage';
 import { AdminAuditLogsPage } from '../pages/admin/AdminAuditLogsPage';
 
 // Helper to determine a user's isolated role dashboard
-const getRoleDashboard = (role?: string) => {
+export const getRoleDashboard = (role?: string) => {
   if (role === 'admin') return '/admin';
   if (role === 'mentor') return '/mentor/dashboard';
   return '/learner/dashboard';
@@ -42,7 +42,7 @@ interface RoleRouteProps {
   children: React.ReactNode;
 }
 
-const RoleRoute: React.FC<RoleRouteProps> = ({ allowedRoles, children }) => {
+export const RoleRoute: React.FC<RoleRouteProps> = ({ allowedRoles, children }) => {
   const { user, loading } = useAuth();
   const location = useLocation();
 
