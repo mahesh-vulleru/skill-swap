@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ShieldAlert,
   ArrowRight,
   Download,
+  RefreshCw,
 } from 'lucide-react';
 import {
   XAxis,
@@ -34,11 +35,12 @@ const escapeCsvCell = (value: string | number): string => {
 };
 
 const buildAdminReportCsv = (data: IAnalyticsData | null): string => {
-  const totalUsers = data?.stats?.totalUsers ?? 4;
-  const totalExchanges = data?.stats?.totalExchanges ?? 2;
-  const completedExchanges = data?.stats?.completedExchanges ?? 1;
-  const activeSessions = data?.stats?.activeSessions ?? 2;
-  const avgRating = data?.stats?.avgRating ?? 4.9;
+  const totalUsers = data?.stats?.totalUsers ?? 0;
+  const totalLearners = data?.stats?.totalLearners ?? 0;
+  const totalMentors = data?.stats?.totalMentors ?? 0;
+  const totalSkills = data?.stats?.totalSkills ?? 0;
+  const totalSessions = data?.stats?.totalSessions ?? 0;
+  const avgRating = data?.stats?.avgRating ?? 0;
   const categories = data?.categoryDistribution ?? [];
 
   const rows: Array<Array<string | number>> = [
@@ -47,10 +49,12 @@ const buildAdminReportCsv = (data: IAnalyticsData | null): string => {
     [],
     ['KPI Stats'],
     ['Metric', 'Value', 'Details'],
-    ['Total Users', totalUsers, '100% Active Rate'],
-    ['Skill Exchanges', totalExchanges, `${completedExchanges} Completed`],
-    ['Active Sessions', activeSessions, 'Scheduled on Meet'],
-    ['Avg Rating', avgRating, 'Top-tier Quality'],
+    ['Total Users', totalUsers, 'Registered platform accounts'],
+    ['Total Learners', totalLearners, 'Active & dual-role learners'],
+    ['Total Mentors', totalMentors, 'Verified & dual-role mentors'],
+    ['Total Skills', totalSkills, 'Cataloged learning skills'],
+    ['Total Sessions', totalSessions, 'Scheduled & completed sessions'],
+    ['Average Ratings', avgRating, 'Mean verified peer review score'],
     [],
     ['Skill Categories Breakdown'],
     ['Category', 'Skills Count', 'Share (%)'],
@@ -63,18 +67,29 @@ const buildAdminReportCsv = (data: IAnalyticsData | null): string => {
 export const AdminDashboardPage: React.FC = () => {
   const [data, setData] = useState<IAnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const toast = useToast();
 
-  useEffect(() => {
-    api.get('/analytics/platform')
-      .then((res) => {
-        if (res.data?.success) {
-          setData(res.data);
-        }
-      })
-      .catch(console.error)
-      .finally(() => setLoading(false));
+  const fetchAnalytics = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await api.get('/analytics/platform');
+      if (res.data?.success) {
+        setData(res.data);
+      } else {
+        setError(res.data?.message || 'Unable to load platform analytics.');
+      }
+    } catch (err: any) {
+      setError(err?.response?.data?.message || err?.message || 'Unable to load platform analytics.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void fetchAnalytics();
+  }, [fetchAnalytics]);
 
   const handleExportReport = () => {
     const csvContent = buildAdminReportCsv(data);
@@ -91,7 +106,7 @@ export const AdminDashboardPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-cream-100 flex flex-col">
+    <div className="min-h-screen bg-[#FAF6EF] flex flex-col">
       <AdminHeader />
 
       <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6 sm:space-y-8">
@@ -134,8 +149,19 @@ export const AdminDashboardPage: React.FC = () => {
               type="button"
               variant="outline"
               size="sm"
-              onClick={handleExportReport}
+              onClick={() => void fetchAnalytics()}
               disabled={loading}
+              leftIcon={<RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />}
+              className="bg-purple-900/40 text-purple-200 border-purple-700 hover:bg-purple-900 hover:text-white hover:border-purple-500"
+            >
+              Refresh
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleExportReport}
+              disabled={loading || !data}
               leftIcon={<Download className="w-4 h-4" />}
               className="bg-purple-900/40 text-purple-200 border-purple-700 hover:bg-purple-900 hover:text-white hover:border-purple-500"
             >
@@ -144,18 +170,22 @@ export const AdminDashboardPage: React.FC = () => {
           </div>
         </div>
 
-        {/* 4 Summary KPI Cards */}
+        {/* 6 Live KPI Cards */}
         <AdminKpiCards
           loading={loading}
+          error={error}
+          onRetry={() => void fetchAnalytics()}
           stats={
             data?.stats
               ? {
-                  totalUsers: data.stats.totalUsers,
-                  skillExchanges: data.stats.totalExchanges,
-                  sessionsCompleted: data.stats.completedSessions,
-                  creditsInCirculation: data.totalCreditsInCirculation,
+                  totalUsers: data.stats.totalUsers ?? 0,
+                  totalLearners: data.stats.totalLearners ?? 0,
+                  totalMentors: data.stats.totalMentors ?? 0,
+                  totalSkills: data.stats.totalSkills ?? 0,
+                  totalSessions: data.stats.totalSessions ?? 0,
+                  avgRating: data.stats.avgRating ?? 0,
                 }
-              : undefined
+              : null
           }
         />
 

@@ -662,9 +662,16 @@ export const getMemoryMentorAnalytics = (userId: string) => {
 export const getMemoryPlatformAnalytics = () => {
   const totalSkills = skills.length;
   const totalCatSkills = categories.reduce((sum, c) => sum + c.skillCount, 0) || 1;
+  const ratedUsers = users.filter((u) => typeof u.rating === 'number' && u.rating > 0);
+  const avgRating =
+    ratedUsers.length > 0
+      ? Number((ratedUsers.reduce((sum, u) => sum + u.rating, 0) / ratedUsers.length).toFixed(2))
+      : 0;
   return {
     stats: {
       totalUsers: users.length,
+      totalLearners: users.filter((u) => u.role === 'learner' || u.role === 'learner_mentor').length,
+      totalMentors: users.filter((u) => u.role === 'mentor' || u.role === 'learner_mentor').length,
       activeUsers: users.filter((u) => u.status === 'active').length,
       totalExchanges: exchanges.length,
       completedExchanges: exchanges.filter((e) => e.status === 'completed').length,
@@ -672,7 +679,7 @@ export const getMemoryPlatformAnalytics = () => {
       activeSessions: sessions.filter((s) => s.status === 'upcoming' || s.status === 'ongoing').length,
       completedSessions: sessions.filter((s) => s.status === 'completed').length,
       totalSkills,
-      avgRating: 4.9,
+      avgRating,
     },
     totalCreditsInCirculation: users.reduce((sum, u) => sum + u.credits, 0),
     monthlyActivity: [
