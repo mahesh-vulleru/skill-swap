@@ -26,8 +26,8 @@ const startServer = async () => {
     },
   });
 
-  setupSocket(io);
   app.set('io', io);
+  setupSocket(io);
 
   // Connect to MongoDB (falls back to in-memory store if unreachable)
   await connectDB();
@@ -36,7 +36,7 @@ const startServer = async () => {
   try {
     if (isInMemoryMode()) {
       await seedInMemoryStore();
-    } else {
+    } else if (config.nodeEnv !== 'production' || process.env.ALLOW_PROD_SEED) {
       await seedDatabase();
     }
   } catch (err) {

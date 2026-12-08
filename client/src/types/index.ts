@@ -149,6 +149,7 @@ export interface IAnalyticsData {
     completedSessions: number;
     totalSkills: number;
     avgRating: number;
+    totalCreditsCirculation?: number;
   };
   totalCreditsInCirculation?: number;
   monthlyActivity: Array<{ month: string; exchanges: number; sessions: number; newUsers: number }>;

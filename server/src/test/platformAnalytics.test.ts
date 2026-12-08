@@ -68,7 +68,7 @@ test('empty DB returns 6 zero-filled monthly buckets, zero stats, and no NaN val
   assert.deepEqual(result.categoryDistribution, []);
   assert.deepEqual(result.topSkills, []);
 
-  // Empty categories (categories exist in catalog but 0 skills/users/sessions) -> 0% shares, no NaN
+  // Empty categories (categories exist in catalog but 0 skills) -> 0% shares, no NaN
   const zeroActivityCategories = computeCategoryDistribution({
     categories: [{ name: 'Programming' }, { name: 'Design' }],
     skillCounts: new Map(),
@@ -79,6 +79,9 @@ test('empty DB returns 6 zero-filled monthly buckets, zero stats, and no NaN val
     { name: 'Programming', skills: 0, share: 0 },
     { name: 'Design', skills: 0, share: 0 },
   ]);
+  for (const item of zeroActivityCategories) {
+    assert.equal(Number.isNaN(item.share), false);
+  }
 });
 
 test('6-month bucket filling spans year boundaries and fills missing months with 0', () => {
@@ -118,8 +121,27 @@ test('6-month bucket filling spans year boundaries and fills missing months with
   ]);
 });
 
-test('category distribution computes deterministic integer percentage shares summing cleanly to 100', () => {
-  // Equal weights across 3 categories -> deterministic 34 + 33 + 33 = 100
+test('category distribution handles single category with and without skills', () => {
+  const singleActive = computeCategoryDistribution({
+    categories: [{ name: 'Programming' }],
+    skillCounts: new Map([['Programming', 5]]),
+    userCounts: new Map(),
+    sessionCounts: new Map(),
+  });
+  assert.deepEqual(singleActive, [{ name: 'Programming', skills: 5, share: 100 }]);
+
+  const singleZero = computeCategoryDistribution({
+    categories: [{ name: 'Programming' }],
+    skillCounts: new Map(),
+    userCounts: new Map(),
+    sessionCounts: new Map(),
+  });
+  assert.deepEqual(singleZero, [{ name: 'Programming', skills: 0, share: 0 }]);
+  assert.equal(Number.isNaN(singleZero[0].share), false);
+});
+
+test('category distribution computes deterministic integer percentage shares from skill counts', () => {
+  // Equal skill counts across 3 categories -> deterministic 34 + 33 + 33 = 100
   const equal = computeCategoryDistribution({
     categories: [{ name: 'Design' }, { name: 'Business' }, { name: 'Programming' }],
     skillCounts: new Map([
@@ -142,7 +164,7 @@ test('category distribution computes deterministic integer percentage shares sum
     { name: 'Programming', skills: 1, share: 33 },
   ]);
 
-  // Mixed real counts across Skill, User, and Session
+  // Normal uneven distribution from Skill counts per category
   const mixedInput = {
     categories: [
       { name: 'Programming' },
@@ -155,29 +177,25 @@ test('category distribution computes deterministic integer percentage shares sum
       ['Design', 2],
       ['Data Science', 1],
     ]),
-    userCounts: new Map([
-      ['Programming', 4],
-      ['Design', 2],
-      ['Data Science', 1],
-    ]),
-    sessionCounts: new Map([
-      ['Programming', 3],
-      ['Design', 1],
-    ]),
+    userCounts: new Map(),
+    sessionCounts: new Map(),
   };
 
-  // Weights: Programming = 10, Design = 5, Data Science = 2, Language = 0 (total = 17)
+  // Skill counts: Programming = 3, Design = 2, Data Science = 1, Language = 0 (total = 6 -> 50, 33, 17, 0)
   const run1 = computeCategoryDistribution(mixedInput);
   const run2 = computeCategoryDistribution(mixedInput);
 
   assert.deepEqual(run1, run2);
+  assert.deepEqual(run1, [
+    { name: 'Programming', skills: 3, share: 50 },
+    { name: 'Design', skills: 2, share: 33 },
+    { name: 'Data Science', skills: 1, share: 17 },
+    { name: 'Language', skills: 0, share: 0 },
+  ]);
   assert.equal(
     run1.reduce((sum, item) => sum + item.share, 0),
     100
   );
-  assert.equal(run1.find((c) => c.name === 'Programming')?.skills, 3);
-  assert.equal(run1.find((c) => c.name === 'Language')?.share, 0);
-  assert.ok(run1[0].share > run1[1].share && run1[1].share > run1[2].share);
 });
 
 test('getPlatformAnalytics controller preserves response shape with live aggregated data', async () => {
@@ -207,15 +225,29 @@ test('getPlatformAnalytics controller preserves response shape with live aggrega
 
   const now = new Date();
   const curBucket = { _id: { year: now.getUTCFullYear(), month: now.getUTCMonth() + 1 }, count: 2 };
+  const capturedPipelines: {
+    exchange: any[] | null;
+    session: any[] | null;
+    user: any[] | null;
+  } = {
+    exchange: null,
+    session: null,
+    user: null,
+  };
 
-  (ExchangeRequest as any).aggregate = async () => [curBucket];
+  (ExchangeRequest as any).aggregate = async (pipeline: any[]) => {
+    capturedPipelines.exchange = pipeline;
+    return [curBucket];
+  };
   (Session as any).aggregate = async (pipeline: any[]) => {
     // Distinguish monthly aggregation vs category skill grouping
     const hasMatch = pipeline.some((stage) => stage.$match);
+    if (hasMatch) capturedPipelines.session = pipeline;
     return hasMatch ? [curBucket] : [{ _id: 'React & TypeScript', count: 2 }];
   };
   (User as any).aggregate = async (pipeline: any[]) => {
     const hasMatch = pipeline.some((stage) => stage.$match);
+    if (hasMatch) capturedPipelines.user = pipeline;
     return hasMatch ? [curBucket] : [{ _id: 'Programming', count: 2 }];
   };
   (SkillCategory as any).find = () => ({
@@ -239,7 +271,7 @@ test('getPlatformAnalytics controller preserves response shape with live aggrega
     }),
   });
   (Skill as any).aggregate = async () => [
-    { _id: 'Programming', count: 1 },
+    { _id: 'Programming', count: 3 },
     { _id: 'Design', count: 1 },
   ];
 
@@ -278,8 +310,20 @@ test('getPlatformAnalytics controller preserves response shape with live aggrega
     assert.equal(res.body.monthlyActivity[5].exchanges, 2);
     assert.equal(res.body.monthlyActivity[5].sessions, 2);
     assert.equal(res.body.monthlyActivity[5].newUsers, 2);
+    assert.ok(capturedPipelines.session);
+    assert.equal(capturedPipelines.session[0].$match.status, 'completed');
+    assert.ok(capturedPipelines.session[0].$match.createdAt.$gte instanceof Date);
+    assert.ok(capturedPipelines.session[0].$match.createdAt.$lt instanceof Date);
+    assert.ok(capturedPipelines.exchange);
+    assert.equal(capturedPipelines.exchange[0].$match.status, undefined);
+    assert.ok(capturedPipelines.user);
+    assert.equal(capturedPipelines.user[0].$match.status, undefined);
+    assert.deepEqual(res.body.categoryDistribution, [
+      { name: 'Programming', skills: 3, share: 87 },
+      { name: 'Design', skills: 1, share: 13 },
+    ]);
     assert.equal(
-      res.body.categoryDistribution.reduce((s: number, c: any) => s + c.share, 0),
+      res.body.categoryDistribution.reduce((sum: number, item: any) => sum + item.share, 0),
       100
     );
     assert.equal(res.body.topSkills.length, 1);

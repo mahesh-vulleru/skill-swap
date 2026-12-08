@@ -221,8 +221,8 @@ const defaultStore: PlatformAnalyticsStore = {
   },
 
   getMonthlyAggregations: async (windowStart: Date, windowEnd: Date) => {
-    const buildPipeline = () => [
-      { $match: { createdAt: { $gte: windowStart, $lt: windowEnd } } },
+    const buildPipeline = (additionalMatch: Record<string, unknown> = {}) => [
+      { $match: { createdAt: { $gte: windowStart, $lt: windowEnd }, ...additionalMatch } },
       {
         $group: {
           _id: {
@@ -236,7 +236,7 @@ const defaultStore: PlatformAnalyticsStore = {
 
     const [exchangeBuckets, sessionBuckets, userBuckets] = await Promise.all([
       ExchangeRequest.aggregate(buildPipeline()),
-      Session.aggregate(buildPipeline()),
+      Session.aggregate(buildPipeline({ status: 'completed' })),
       User.aggregate(buildPipeline()),
     ]);
 

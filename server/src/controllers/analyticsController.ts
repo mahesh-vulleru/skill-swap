@@ -116,4 +116,3 @@ export const getLearnerAnalytics = async (req: AuthRequest, res: Response): Prom
     res.status(500).json({ success: false, message: error.message || 'Error fetching learner analytics.' });
   }
 };
-
