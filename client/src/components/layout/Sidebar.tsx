@@ -185,6 +185,10 @@ export const Sidebar: React.FC = () => {
                     <LayoutDashboard className="w-4 h-4" />
                     <span>Learner Hub</span>
                   </NavLink>
+                  <NavLink to="/my-learning" onClick={handleNavClick} className={navItemClass}>
+                    <BookOpen className="w-4 h-4" />
+                    <span>My Learning</span>
+                  </NavLink>
                   <NavLink to="/skills" onClick={handleNavClick} className={navItemClass}>
                     <Search className="w-4 h-4" />
                     <span>Explore Skills</span>
