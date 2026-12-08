@@ -1,6 +1,6 @@
 import { io, Socket } from 'socket.io-client';
 
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000';
+const SOCKET_URL = import.meta.env?.VITE_SOCKET_URL || undefined;
 
 let socket: Socket | null = null;
 let activeUserId: string | undefined;
@@ -12,10 +12,11 @@ export const getSocket = (userId?: string): Socket => {
   }
 
   if (!socket) {
-    socket = io(SOCKET_URL, {
+    const socketOptions = {
       autoConnect: true,
-      transports: ['websocket', 'polling'],
-    });
+      transports: ['websocket', 'polling'] as string[],
+    };
+    socket = SOCKET_URL ? io(SOCKET_URL, socketOptions) : io(socketOptions);
 
     socket.on('connect', () => {
       console.log('[Socket] Connected to server:', socket?.id);

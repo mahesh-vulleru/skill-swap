@@ -104,6 +104,15 @@ const runRoleIsolationSuite = async () => {
     const learnerAtPlatform = await request('GET', '/analytics/platform', undefined, learnerToken);
     assert('Learner blocked from /api/analytics/platform (403 Forbidden)', learnerAtPlatform.status === 403);
 
+    const adminAtReports = await request('GET', '/admin/reports', undefined, adminToken);
+    assert('Admin authorized for /api/admin/reports (200)', adminAtReports.status === 200);
+
+    const mentorAtAdminReports = await request('GET', '/admin/reports', undefined, mentorToken);
+    assert('Mentor blocked from /api/admin/reports (403 Forbidden)', mentorAtAdminReports.status === 403);
+
+    const learnerAtAdminReports = await request('GET', '/admin/reports', undefined, learnerToken);
+    assert('Learner blocked from /api/admin/reports (403 Forbidden)', learnerAtAdminReports.status === 403);
+
     // 3. Strict Mentor API Isolation (Only Mentor, 403 for Learner & Admin)
     console.log('\n--- 3. Mentor API Authorization Isolation ---');
     const mentorAtMentorAnalytics = await request('GET', '/analytics/mentor', undefined, mentorToken);

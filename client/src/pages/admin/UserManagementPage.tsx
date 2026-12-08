@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Search, Trash2, Edit2, CheckCircle2, XCircle } from 'lucide-react';
-import { Header } from '../../components/layout/Header';
+import { AdminHeader } from '../../components/layout/AdminHeader';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
@@ -106,7 +106,7 @@ export const UserManagementPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-cream-100 flex flex-col">
-      <Header
+      <AdminHeader
         title="Admin User Management"
         subtitle="Review community members, regulate account permissions, and grant credit adjustments"
       />

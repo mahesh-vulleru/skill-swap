@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Bell, Search, Coins, Check, Menu, X } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useSidebar } from '../../context/SidebarContext';
 import { api } from '../../services/api';
+import { getSocket } from '../../services/socket';
 import { INotification } from '../../types';
 import { Avatar } from '../common/Avatar';
 
@@ -21,24 +22,56 @@ export const Header: React.FC<HeaderProps> = ({ title, subtitle }) => {
   const [notifOpen, setNotifOpen] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [mobileSearchOpen, setMobileSearchOpen] = useState<boolean>(false);
+  const knownNotifIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
+    const userId = user?._id;
+    if (!userId) {
+      knownNotifIdsRef.current.clear();
+      setNotifications([]);
+      setUnreadCount(0);
+      return;
+    }
+
+    let isMounted = true;
+
     const fetchNotifications = async () => {
       try {
         const res = await api.get('/notifications');
-        if (res.data?.success) {
-          setNotifications(res.data.notifications || []);
+        if (isMounted && res.data?.success) {
+          const list: INotification[] = res.data.notifications || [];
+          knownNotifIdsRef.current = new Set(list.map((n) => n._id));
+          setNotifications(list);
           setUnreadCount(res.data.unreadCount || 0);
         }
       } catch {
-        // Silently catch if not logged in or endpoint unavail
+        // Silently catch if not logged in or endpoint unavailable
       }
     };
 
     fetchNotifications();
     const interval = setInterval(fetchNotifications, 25000);
-    return () => clearInterval(interval);
-  }, []);
+
+    const socket = getSocket(userId);
+    const handleNotificationReceived = (incoming: INotification) => {
+      if (!isMounted || !incoming || !incoming._id) return;
+      if (knownNotifIdsRef.current.has(incoming._id)) return;
+
+      knownNotifIdsRef.current.add(incoming._id);
+      setNotifications((prev) => [incoming, ...prev].slice(0, 20));
+      if (!incoming.read) {
+        setUnreadCount((prev) => prev + 1);
+      }
+    };
+
+    socket.on('notification_received', handleNotificationReceived);
+
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+      socket.off('notification_received', handleNotificationReceived);
+    };
+  }, [user?._id]);
 
   const handleMarkAllRead = async () => {
     try {
@@ -47,6 +80,20 @@ export const Header: React.FC<HeaderProps> = ({ title, subtitle }) => {
       setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
     } catch (err) {
       console.error(err);
+    }
+  };
+
+  const handleNotificationClick = (notif: INotification) => {
+    setNotifOpen(false);
+    if (!notif.read) {
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+      setNotifications((prev) =>
+        prev.map((item) => (item._id === notif._id ? { ...item, read: true } : item))
+      );
+      api.put(`/notifications/${notif._id}/read`).catch(() => undefined);
+    }
+    if (notif.link) {
+      navigate(notif.link);
     }
   };
 
@@ -164,17 +211,21 @@ export const Header: React.FC<HeaderProps> = ({ title, subtitle }) => {
                       notifications.map((notif) => (
                         <div
                           key={notif._id}
-                          onClick={() => {
-                            setNotifOpen(false);
-                            if (notif.link) navigate(notif.link);
-                          }}
+                          onClick={() => handleNotificationClick(notif)}
                           className={`p-3.5 hover:bg-stone-50 cursor-pointer transition-colors ${
                             !notif.read ? 'bg-orange-50/40' : ''
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
                             <h5 className="text-xs font-bold text-stone-900">{notif.title}</h5>
-                            <span className="text-[10px] text-stone-400">Recent</span>
+                            <span className="text-[10px] text-stone-400 whitespace-nowrap">
+                              {notif.createdAt
+                                ? new Date(notif.createdAt).toLocaleTimeString([], {
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  })
+                                : 'Just now'}
+                            </span>
                           </div>
                           <p className="text-[11px] text-stone-600 mt-1 line-clamp-2">
                             {notif.message}
