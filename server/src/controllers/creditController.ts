@@ -4,10 +4,17 @@ import { User } from '../models/User';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { LedgerError, redeemCreditsAtomically } from '../services/creditLedgerService';
 import { createAndEmitNotification } from '../services/notificationService';
+import { isInMemoryMode } from '../config/db';
+import { getMemoryCredits } from '../config/memoryStore';
 
 export const getBalance = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const userId = req.user?._id;
+    if (isInMemoryMode()) {
+      const data = getMemoryCredits(String(userId));
+      res.status(200).json({ success: true, ...data });
+      return;
+    }
     const user = await User.findById(userId).select('credits reputationScore badges');
     const transactions = await CreditTransaction.find({ user: userId }).sort({ createdAt: -1 });
 
