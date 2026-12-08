@@ -31,6 +31,7 @@ import { LearnerExchangesCard } from './components/LearnerExchangesCard';
 import { QuickActionsCard } from './components/QuickActionsCard';
 import { LearningGoalsProgressCard } from './components/LearningGoalsProgressCard';
 import { LearnerNotificationsCard } from './components/LearnerNotificationsCard';
+import { LearnerOverviewPanels } from './components/LearnerOverviewPanels';
 
 export const LearnerDashboardPage: React.FC = () => {
   const { user } = useAuth();
@@ -447,6 +448,9 @@ export const LearnerDashboardPage: React.FC = () => {
             <QuickActionsCard />
           </div>
         </div>
+
+        {/* Enrolled Skills, Messages Preview, Credits & Reviews */}
+        <LearnerOverviewPanels />
 
         {/* Notifications & Activity Panel */}
         <LearnerNotificationsCard />
