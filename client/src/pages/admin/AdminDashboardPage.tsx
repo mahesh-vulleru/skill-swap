@@ -3,12 +3,9 @@ import { Link } from 'react-router-dom';
 import {
   ShieldAlert,
   ArrowRight,
-  Activity,
   Download,
 } from 'lucide-react';
 import {
-  AreaChart,
-  Area,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -19,6 +16,7 @@ import {
 } from 'recharts';
 import { AdminHeader } from '../../components/layout/AdminHeader';
 import { AdminKpiCards } from '../../components/admin/AdminKpiCards';
+import { PlatformAnalyticsCard } from '../../components/admin/PlatformAnalyticsCard';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
@@ -161,43 +159,9 @@ export const AdminDashboardPage: React.FC = () => {
           }
         />
 
-        {/* 2 Recharts Panels */}
+        {/* Analytics & Category Panels */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
-          {/* Monthly Exchanges Area Chart */}
-          <Card className="p-4 sm:p-6 lg:col-span-2">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-6">
-              <div>
-                <h3 className="text-base font-bold text-stone-900">Exchange Activity & Sessions</h3>
-                <p className="text-xs text-stone-500">Peer mentorship sessions conducted month over month</p>
-              </div>
-              <Badge variant="forest" size="sm">
-                <Activity className="w-3.5 h-3.5" /> Live Metric
-              </Badge>
-            </div>
-
-            <div className="h-64 sm:h-72 w-full min-w-[280px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={data?.monthlyActivity || []} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="colorExchanges" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#0F4C3A" stopOpacity={0.8}/>
-                      <stop offset="95%" stopColor="#0F4C3A" stopOpacity={0}/>
-                    </linearGradient>
-                    <linearGradient id="colorSessions" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#FF6B00" stopOpacity={0.8}/>
-                      <stop offset="95%" stopColor="#FF6B00" stopOpacity={0}/>
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
-                  <XAxis dataKey="month" stroke="#9CA3AF" fontSize={11} tickLine={false} />
-                  <YAxis stroke="#9CA3AF" fontSize={11} tickLine={false} />
-                  <Tooltip />
-                  <Area type="monotone" dataKey="exchanges" stroke="#0F4C3A" strokeWidth={2} fillOpacity={1} fill="url(#colorExchanges)" name="Exchanges" />
-                  <Area type="monotone" dataKey="sessions" stroke="#FF6B00" strokeWidth={2} fillOpacity={1} fill="url(#colorSessions)" name="Sessions" />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </Card>
+          <PlatformAnalyticsCard loading={loading} className="lg:col-span-2" />
 
           {/* Category Distribution Bar Chart */}
           <Card className="p-4 sm:p-6">
