@@ -1,8 +1,9 @@
 import dotenv from 'dotenv';
 import path from 'path';
 
-// Load environment variables from server root .env
+// Load environment variables from server root .env, with monorepo root .env fallback
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 
 const validateEnv = () => {
   const errors: string[] = [];
