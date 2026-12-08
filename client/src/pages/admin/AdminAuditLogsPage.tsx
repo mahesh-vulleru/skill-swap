@@ -9,7 +9,7 @@ import {
   ChevronRight,
   AlertTriangle,
 } from 'lucide-react';
-import { Header } from '../../components/layout/Header';
+import { AdminHeader } from '../../components/layout/AdminHeader';
 import { Card } from '../../components/common/Card';
 import { Badge } from '../../components/common/Badge';
 import { Breadcrumbs } from '../../components/common/Breadcrumbs';
@@ -79,7 +79,7 @@ export const AdminAuditLogsPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-stone-100 flex flex-col font-sans">
-      <Header
+      <AdminHeader
         title="System Audit Logs"
         subtitle="Security event logs, administrative privilege operations, and persistent audit trails"
       />
