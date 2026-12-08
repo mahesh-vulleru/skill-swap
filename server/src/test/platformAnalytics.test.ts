@@ -194,16 +194,36 @@ test('getPlatformAnalytics controller preserves response shape with live aggrega
 
   const now = new Date();
   const curBucket = { _id: { year: now.getUTCFullYear(), month: now.getUTCMonth() + 1 }, count: 2 };
+  const capturedPipelines: {
+    exchange: any[] | null;
+    session: any[] | null;
+    user: any[] | null;
+  } = {
+    exchange: null,
+    session: null,
+    user: null,
+  };
 
-  (ExchangeRequest as any).aggregate = async () => [curBucket];
+  (ExchangeRequest as any).aggregate = async (pipeline: any[]) => {
+    capturedPipelines.exchange = pipeline;
+    return [curBucket];
+  };
   (Session as any).aggregate = async (pipeline: any[]) => {
     // Distinguish monthly aggregation vs category skill grouping
     const hasMatch = pipeline.some((stage) => stage.$match);
-    return hasMatch ? [curBucket] : [{ _id: 'React & TypeScript', count: 2 }];
+    if (hasMatch) {
+      capturedPipelines.session = pipeline;
+      return [curBucket];
+    }
+    return [{ _id: 'React & TypeScript', count: 2 }];
   };
   (User as any).aggregate = async (pipeline: any[]) => {
     const hasMatch = pipeline.some((stage) => stage.$match);
-    return hasMatch ? [curBucket] : [{ _id: 'Programming', count: 2 }];
+    if (hasMatch) {
+      capturedPipelines.user = pipeline;
+      return [curBucket];
+    }
+    return [{ _id: 'Programming', count: 2 }];
   };
   (SkillCategory as any).find = () => ({
     select: () => ({
@@ -263,6 +283,14 @@ test('getPlatformAnalytics controller preserves response shape with live aggrega
     assert.equal(res.body.monthlyActivity[5].exchanges, 2);
     assert.equal(res.body.monthlyActivity[5].sessions, 2);
     assert.equal(res.body.monthlyActivity[5].newUsers, 2);
+    assert.ok(capturedPipelines.session);
+    assert.equal(capturedPipelines.session[0].$match.status, 'completed');
+    assert.ok(capturedPipelines.session[0].$match.createdAt.$gte instanceof Date);
+    assert.ok(capturedPipelines.session[0].$match.createdAt.$lt instanceof Date);
+    assert.ok(capturedPipelines.exchange);
+    assert.equal(capturedPipelines.exchange[0].$match.status, undefined);
+    assert.ok(capturedPipelines.user);
+    assert.equal(capturedPipelines.user[0].$match.status, undefined);
     assert.equal(
       res.body.categoryDistribution.reduce((s: number, c: any) => s + c.share, 0),
       100
