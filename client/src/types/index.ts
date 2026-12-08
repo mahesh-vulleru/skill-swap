@@ -148,6 +148,7 @@ export interface IAnalyticsData {
     totalSkills: number;
     avgRating: number;
   };
+  totalCreditsInCirculation?: number;
   monthlyActivity: Array<{ month: string; exchanges: number; sessions: number; newUsers: number }>;
   categoryDistribution: Array<{ name: string; skills: number; share: number }>;
   topSkills: ISkill[];

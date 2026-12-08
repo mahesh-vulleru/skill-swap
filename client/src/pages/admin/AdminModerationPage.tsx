@@ -10,7 +10,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { Header } from '../../components/layout/Header';
+import { AdminHeader } from '../../components/layout/AdminHeader';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
@@ -158,7 +158,7 @@ export const AdminModerationPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-cream-100 flex flex-col font-sans">
-      <Header
+      <AdminHeader
         title="Community Reports & Moderation"
         subtitle="Review user moderation reports and record inline resolution notes"
       />

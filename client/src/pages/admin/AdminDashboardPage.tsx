@@ -1,11 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Users,
-  Repeat,
-  CalendarCheck,
-  Star,
-  TrendingUp,
   ShieldAlert,
   ArrowRight,
   Activity,
@@ -22,11 +17,11 @@ import {
   BarChart,
   Bar,
 } from 'recharts';
-import { Header } from '../../components/layout/Header';
+import { AdminHeader } from '../../components/layout/AdminHeader';
+import { AdminKpiCards } from '../../components/admin/AdminKpiCards';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
-import { SkeletonStat } from '../../components/common/Skeleton';
 import { Breadcrumbs } from '../../components/common/Breadcrumbs';
 import { api } from '../../services/api';
 import { IAnalyticsData } from '../../types';
@@ -99,10 +94,7 @@ export const AdminDashboardPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-cream-100 flex flex-col">
-      <Header
-        title="Admin Control Center"
-        subtitle="Platform governance, exchange volume analytics, and community oversight"
-      />
+      <AdminHeader />
 
       <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6 sm:space-y-8">
         <Breadcrumbs
@@ -154,73 +146,20 @@ export const AdminDashboardPage: React.FC = () => {
           </div>
         </div>
 
-        {/* 4 Stats Cards */}
-        {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-            <SkeletonStat />
-            <SkeletonStat />
-            <SkeletonStat />
-            <SkeletonStat />
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-            <Card className="p-5 flex items-center gap-4">
-              <div className="p-3 rounded-2xl bg-forest-50 text-forest-700 flex-shrink-0">
-                <Users className="w-6 h-6" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-stone-400 uppercase tracking-wide truncate">Total Users</p>
-                <div className="text-2xl font-extrabold text-stone-900 font-['Plus_Jakarta_Sans']">
-                  {data?.stats?.totalUsers || 4}
-                </div>
-                <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-1 mt-0.5">
-                  <TrendingUp className="w-3 h-3" /> 100% Active Rate
-                </span>
-              </div>
-            </Card>
-
-            <Card className="p-5 flex items-center gap-4">
-              <div className="p-3 rounded-2xl bg-orange-50 text-action flex-shrink-0">
-                <Repeat className="w-6 h-6" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-stone-400 uppercase tracking-wide truncate">Skill Exchanges</p>
-                <div className="text-2xl font-extrabold text-stone-900 font-['Plus_Jakarta_Sans']">
-                  {data?.stats?.totalExchanges || 2}
-                </div>
-                <span className="text-[10px] text-action font-bold block mt-0.5 truncate">
-                  {data?.stats?.completedExchanges || 1} Completed
-                </span>
-              </div>
-            </Card>
-
-            <Card className="p-5 flex items-center gap-4">
-              <div className="p-3 rounded-2xl bg-sky-50 text-sky-700 flex-shrink-0">
-                <CalendarCheck className="w-6 h-6" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-stone-400 uppercase tracking-wide truncate">Active Sessions</p>
-                <div className="text-2xl font-extrabold text-stone-900 font-['Plus_Jakarta_Sans']">
-                  {data?.stats?.activeSessions || 2}
-                </div>
-                <span className="text-[10px] text-sky-700 font-bold block mt-0.5 truncate">Scheduled on Meet</span>
-              </div>
-            </Card>
-
-            <Card className="p-5 flex items-center gap-4">
-              <div className="p-3 rounded-2xl bg-amber-50 text-amber-600 flex-shrink-0">
-                <Star className="w-6 h-6" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-stone-400 uppercase tracking-wide truncate">Avg Rating</p>
-                <div className="text-2xl font-extrabold text-stone-900 font-['Plus_Jakarta_Sans'] flex items-center gap-1">
-                  {data?.stats?.avgRating || 4.9} ★
-                </div>
-                <span className="text-[10px] text-stone-500 font-bold block mt-0.5 truncate">Top-tier Quality</span>
-              </div>
-            </Card>
-          </div>
-        )}
+        {/* 4 Summary KPI Cards */}
+        <AdminKpiCards
+          loading={loading}
+          stats={
+            data?.stats
+              ? {
+                  totalUsers: data.stats.totalUsers,
+                  skillExchanges: data.stats.totalExchanges,
+                  sessionsCompleted: data.stats.completedSessions,
+                  creditsInCirculation: data.totalCreditsInCirculation,
+                }
+              : undefined
+          }
+        />
 
         {/* 2 Recharts Panels */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
