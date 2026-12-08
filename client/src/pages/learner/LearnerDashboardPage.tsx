@@ -27,6 +27,7 @@ import { ISession } from '../../types';
 import { TopMatchedMentorsCard } from './components/TopMatchedMentorsCard';
 import { LearningProgressChart } from './components/LearningProgressChart';
 import { NextSessionCountdownCard } from './components/NextSessionCountdownCard';
+import { QuickActionsCard } from './components/QuickActionsCard';
 
 export const LearnerDashboardPage: React.FC = () => {
   const { user } = useAuth();
@@ -341,6 +342,8 @@ export const LearnerDashboardPage: React.FC = () => {
                 )}
               </div>
             </Card>
+
+            <QuickActionsCard />
           </div>
         </div>
       </div>
