@@ -149,6 +149,14 @@ export interface IAnalyticsData {
     avgRating: number;
   };
   totalCreditsInCirculation?: number;
+  selectedRange?: '7D' | '30D' | '90D';
+  growthSeries?: Array<{
+    isoDate: string;
+    date: string;
+    newUsers: number;
+    exchanges: number;
+    completedSessions: number;
+  }>;
   monthlyActivity: Array<{ month: string; exchanges: number; sessions: number; newUsers: number }>;
   categoryDistribution: Array<{ name: string; skills: number; share: number }>;
   topSkills: ISkill[];

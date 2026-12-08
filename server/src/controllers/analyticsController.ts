@@ -5,7 +5,7 @@ import { Session } from '../models/Session';
 import { CreditTransaction } from '../models/CreditTransaction';
 import { User } from '../models/User';
 import { AuthRequest } from '../middleware/authMiddleware';
-import { fetchPlatformAnalytics } from '../services/analyticsService';
+import { fetchPlatformAnalytics, parseGrowthRange } from '../services/analyticsService';
 import { isInMemoryMode } from '../config/db';
 import {
   getMemoryLearnerAnalytics,
@@ -15,9 +15,15 @@ import {
 
 export const getPlatformAnalytics = async (req: Request, res: Response): Promise<void> => {
   try {
+    const parsedRange = parseGrowthRange(req.query?.range);
+    if (!parsedRange.ok) {
+      res.status(400).json({ success: false, message: parsedRange.message });
+      return;
+    }
+
     const analytics = isInMemoryMode()
-      ? getMemoryPlatformAnalytics()
-      : await fetchPlatformAnalytics();
+      ? getMemoryPlatformAnalytics(parsedRange.range)
+      : await fetchPlatformAnalytics(new Date(), undefined, parsedRange.range);
 
     let extraCredits: { totalCreditsInCirculation?: number } = {};
     if (!isInMemoryMode() && mongoose.connection.readyState === 1) {

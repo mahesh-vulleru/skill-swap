@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ShieldAlert,
@@ -16,7 +16,10 @@ import {
 } from 'recharts';
 import { AdminHeader } from '../../components/layout/AdminHeader';
 import { AdminKpiCards } from '../../components/admin/AdminKpiCards';
-import { PlatformAnalyticsCard } from '../../components/admin/PlatformAnalyticsCard';
+import {
+  AnalyticsTimeRange,
+  PlatformAnalyticsCard,
+} from '../../components/admin/PlatformAnalyticsCard';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
@@ -62,19 +65,35 @@ const buildAdminReportCsv = (data: IAnalyticsData | null): string => {
 
 export const AdminDashboardPage: React.FC = () => {
   const [data, setData] = useState<IAnalyticsData | null>(null);
+  const [range, setRange] = useState<AnalyticsTimeRange>('30D');
   const [loading, setLoading] = useState(true);
+  const [chartError, setChartError] = useState<string | null>(null);
   const toast = useToast();
 
-  useEffect(() => {
-    api.get('/analytics/platform')
-      .then((res) => {
-        if (res.data?.success) {
-          setData(res.data);
-        }
-      })
-      .catch(console.error)
-      .finally(() => setLoading(false));
+  const fetchAnalytics = useCallback(async (selectedRange: AnalyticsTimeRange) => {
+    setLoading(true);
+    setChartError(null);
+    try {
+      const res = await api.get('/analytics/platform', {
+        params: { range: selectedRange.toLowerCase() },
+      });
+      if (res.data?.success) {
+        setData(res.data);
+      } else {
+        setChartError(res.data?.message || 'Unable to load platform growth metrics.');
+      }
+    } catch (err: any) {
+      setChartError(
+        err?.response?.data?.message || err?.message || 'Unable to load platform growth metrics.'
+      );
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void fetchAnalytics(range);
+  }, [fetchAnalytics, range]);
 
   const handleExportReport = () => {
     const csvContent = buildAdminReportCsv(data);
@@ -161,7 +180,15 @@ export const AdminDashboardPage: React.FC = () => {
 
         {/* Analytics & Category Panels */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
-          <PlatformAnalyticsCard loading={loading} className="lg:col-span-2" />
+          <PlatformAnalyticsCard
+            growthSeries={data?.growthSeries}
+            range={range}
+            onRangeChange={(nextRange) => setRange(nextRange)}
+            loading={loading}
+            error={chartError}
+            onRetry={() => void fetchAnalytics(range)}
+            className="lg:col-span-2"
+          />
 
           {/* Category Distribution Bar Chart */}
           <Card className="p-4 sm:p-6">

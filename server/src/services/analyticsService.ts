@@ -7,6 +7,21 @@ import { Review } from '../models/Review';
 
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 
+export type GrowthRange = '7D' | '30D' | '90D';
+
+export interface DailyBucketDoc {
+  _id: string; // YYYY-MM-DD in UTC
+  count: number;
+}
+
+export interface GrowthSeriesPoint {
+  isoDate: string;
+  date: string;
+  newUsers: number;
+  exchanges: number;
+  completedSessions: number;
+}
+
 export interface MonthlyBucketDoc {
   _id: { year: number; month: number };
   count: number;
@@ -39,6 +54,8 @@ export interface PlatformSummaryStats {
 
 export interface PlatformAnalyticsResult {
   stats: PlatformSummaryStats;
+  selectedRange: GrowthRange;
+  growthSeries: GrowthSeriesPoint[];
   monthlyActivity: MonthlyActivityPoint[];
   categoryDistribution: CategoryDistributionItem[];
   topSkills: any[];
@@ -46,6 +63,14 @@ export interface PlatformAnalyticsResult {
 
 export interface PlatformAnalyticsStore {
   getSummaryCounts: () => Promise<PlatformSummaryStats>;
+  getDailyGrowthAggregations: (
+    windowStart: Date,
+    windowEnd: Date
+  ) => Promise<{
+    userBuckets: DailyBucketDoc[];
+    exchangeBuckets: DailyBucketDoc[];
+    sessionBuckets: DailyBucketDoc[];
+  }>;
   getMonthlyAggregations: (
     windowStart: Date,
     windowEnd: Date
@@ -62,6 +87,74 @@ export interface PlatformAnalyticsStore {
   }>;
   getTopSkills: () => Promise<any[]>;
 }
+
+export const parseGrowthRange = (
+  rawRange: unknown
+): { ok: true; range: GrowthRange; days: 7 | 30 | 90 } | { ok: false; message: string } => {
+  if (rawRange === undefined || rawRange === null || rawRange === '') {
+    return { ok: true, range: '30D', days: 30 };
+  }
+  const normalized = String(rawRange).trim().toUpperCase();
+  if (normalized === '7D') return { ok: true, range: '7D', days: 7 };
+  if (normalized === '30D') return { ok: true, range: '30D', days: 30 };
+  if (normalized === '90D') return { ok: true, range: '90D', days: 90 };
+  return {
+    ok: false,
+    message: "Invalid 'range' parameter. Allowed values: 7d, 30d, 90d.",
+  };
+};
+
+export const getGrowthWindowBounds = (days: 7 | 30 | 90, refDate: Date = new Date()) => {
+  const utcTodayStart = new Date(
+    Date.UTC(refDate.getUTCFullYear(), refDate.getUTCMonth(), refDate.getUTCDate(), 0, 0, 0, 0)
+  );
+  const windowStart = new Date(utcTodayStart.getTime() - (days - 1) * 24 * 60 * 60 * 1000);
+  const windowEnd = new Date(utcTodayStart.getTime() + 24 * 60 * 60 * 1000);
+
+  const dayList: Array<{ isoDate: string; label: string }> = [];
+  for (let i = 0; i < days; i += 1) {
+    const d = new Date(windowStart.getTime() + i * 24 * 60 * 60 * 1000);
+    const isoDate = d.toISOString().slice(0, 10);
+    const label = `${MONTH_LABELS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+    dayList.push({ isoDate, label });
+  }
+
+  return { windowStart, windowEnd, dayList };
+};
+
+export const buildDailyGrowthBuckets = (
+  days: 7 | 30 | 90,
+  refDate: Date,
+  data: {
+    userBuckets: DailyBucketDoc[];
+    exchangeBuckets: DailyBucketDoc[];
+    sessionBuckets: DailyBucketDoc[];
+  }
+): GrowthSeriesPoint[] => {
+  const { dayList } = getGrowthWindowBounds(days, refDate);
+
+  const toMap = (buckets: DailyBucketDoc[]) => {
+    const map = new Map<string, number>();
+    for (const b of buckets || []) {
+      if (b && typeof b._id === 'string') {
+        map.set(b._id, Number(b.count) || 0);
+      }
+    }
+    return map;
+  };
+
+  const userMap = toMap(data.userBuckets);
+  const exMap = toMap(data.exchangeBuckets);
+  const sessMap = toMap(data.sessionBuckets);
+
+  return dayList.map((d) => ({
+    isoDate: d.isoDate,
+    date: d.label,
+    newUsers: userMap.get(d.isoDate) ?? 0,
+    exchanges: exMap.get(d.isoDate) ?? 0,
+    completedSessions: sessMap.get(d.isoDate) ?? 0,
+  }));
+};
 
 export const getMonthlyWindowBounds = (refDate: Date = new Date()) => {
   const refYear = refDate.getUTCFullYear();
@@ -212,6 +305,28 @@ const defaultStore: PlatformAnalyticsStore = {
     };
   },
 
+  getDailyGrowthAggregations: async (windowStart: Date, windowEnd: Date) => {
+    const buildDailyPipeline = (extraMatch: Record<string, unknown> = {}) => [
+      { $match: { createdAt: { $gte: windowStart, $lt: windowEnd }, ...extraMatch } },
+      {
+        $group: {
+          _id: {
+            $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: 'UTC' },
+          },
+          count: { $sum: 1 },
+        },
+      },
+    ];
+
+    const [userBuckets, exchangeBuckets, sessionBuckets] = await Promise.all([
+      User.aggregate(buildDailyPipeline()),
+      ExchangeRequest.aggregate(buildDailyPipeline()),
+      Session.aggregate(buildDailyPipeline({ status: 'completed' })),
+    ]);
+
+    return { userBuckets, exchangeBuckets, sessionBuckets };
+  },
+
   getMonthlyAggregations: async (windowStart: Date, windowEnd: Date) => {
     const buildPipeline = () => [
       { $match: { createdAt: { $gte: windowStart, $lt: windowEnd } } },
@@ -289,22 +404,29 @@ const defaultStore: PlatformAnalyticsStore = {
 
 export const fetchPlatformAnalytics = async (
   refDate: Date = new Date(),
-  store: PlatformAnalyticsStore = defaultStore
+  store: PlatformAnalyticsStore = defaultStore,
+  range: GrowthRange = '30D'
 ): Promise<PlatformAnalyticsResult> => {
+  const days: 7 | 30 | 90 = range === '7D' ? 7 : range === '90D' ? 90 : 30;
+  const { windowStart: growthStart, windowEnd: growthEnd } = getGrowthWindowBounds(days, refDate);
   const { windowStart, windowEnd } = getMonthlyWindowBounds(refDate);
 
-  const [stats, monthlyData, categoryData, topSkills] = await Promise.all([
+  const [stats, dailyGrowthData, monthlyData, categoryData, topSkills] = await Promise.all([
     store.getSummaryCounts(),
+    store.getDailyGrowthAggregations(growthStart, growthEnd),
     store.getMonthlyAggregations(windowStart, windowEnd),
     store.getCategoryData(),
     store.getTopSkills(),
   ]);
 
+  const growthSeries = buildDailyGrowthBuckets(days, refDate, dailyGrowthData);
   const monthlyActivity = buildMonthlyActivityBuckets(refDate, monthlyData);
   const categoryDistribution = computeCategoryDistribution(categoryData);
 
   return {
     stats,
+    selectedRange: range,
+    growthSeries,
     monthlyActivity,
     categoryDistribution,
     topSkills,

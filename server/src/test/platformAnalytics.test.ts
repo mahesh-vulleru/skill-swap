@@ -1,10 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
+import { PassThrough } from 'node:stream';
+import jwt from 'jsonwebtoken';
+import mongoose from 'mongoose';
+import { createApp } from '../app';
+import { config } from '../config/env';
 import {
+  buildDailyGrowthBuckets,
   buildMonthlyActivityBuckets,
   computeCategoryDistribution,
   fetchPlatformAnalytics,
   getMonthlyWindowBounds,
+  parseGrowthRange,
   PlatformAnalyticsStore,
 } from '../services/analyticsService';
 import { getPlatformAnalytics } from '../controllers/analyticsController';
@@ -27,6 +35,11 @@ test('empty DB returns 6 zero-filled monthly buckets, zero stats, and no NaN val
       completedSessions: 0,
       totalSkills: 0,
       avgRating: 0,
+    }),
+    getDailyGrowthAggregations: async () => ({
+      userBuckets: [],
+      exchangeBuckets: [],
+      sessionBuckets: [],
     }),
     getMonthlyAggregations: async () => ({
       exchangeBuckets: [],
@@ -244,7 +257,7 @@ test('getPlatformAnalytics controller preserves response shape with live aggrega
   };
 
   try {
-    await getPlatformAnalytics({} as any, res);
+    await getPlatformAnalytics({ query: {} } as any, res);
 
     assert.equal(res.statusCode, 200);
     assert.equal(res.body.success, true);
@@ -280,5 +293,123 @@ test('getPlatformAnalytics controller preserves response shape with live aggrega
     SkillCategory.find = origSkillCategoryFind;
     Skill.find = origSkillFind;
     Skill.aggregate = origSkillAggregate;
+  }
+});
+
+test('buildDailyGrowthBuckets aggregates 7D, 30D, and 90D ranges across UTC date boundaries', () => {
+  const refDate = new Date('2026-03-02T23:59:59.000Z');
+
+  const res7 = buildDailyGrowthBuckets(7, refDate, {
+    userBuckets: [
+      { _id: '2026-02-24', count: 3 },
+      { _id: '2026-03-02', count: 5 },
+    ],
+    exchangeBuckets: [{ _id: '2026-03-01', count: 4 }],
+    sessionBuckets: [{ _id: '2026-03-02', count: 2 }],
+  });
+
+  assert.equal(res7.length, 7);
+  assert.equal(res7[0].isoDate, '2026-02-24');
+  assert.equal(res7[0].newUsers, 3);
+  assert.equal(res7[5].isoDate, '2026-03-01');
+  assert.equal(res7[5].exchanges, 4);
+  assert.equal(res7[6].isoDate, '2026-03-02');
+  assert.equal(res7[6].newUsers, 5);
+  assert.equal(res7[6].completedSessions, 2);
+
+  const res30 = buildDailyGrowthBuckets(30, refDate, {
+    userBuckets: [],
+    exchangeBuckets: [],
+    sessionBuckets: [],
+  });
+  assert.equal(res30.length, 30);
+  assert.equal(res30.every((p) => p.newUsers === 0 && p.exchanges === 0 && p.completedSessions === 0), true);
+
+  const res90 = buildDailyGrowthBuckets(90, refDate, {
+    userBuckets: [{ _id: '2025-12-03', count: 7 }],
+    exchangeBuckets: [],
+    sessionBuckets: [],
+  });
+  assert.equal(res90.length, 90);
+  assert.equal(res90[0].isoDate, '2025-12-03');
+  assert.equal(res90[0].newUsers, 7);
+});
+
+test('parseGrowthRange validates 7d/30d/90d and getPlatformAnalytics returns 400 on invalid range', async () => {
+  assert.deepEqual(parseGrowthRange(undefined), { ok: true, range: '30D', days: 30 });
+  assert.deepEqual(parseGrowthRange('7d'), { ok: true, range: '7D', days: 7 });
+  assert.deepEqual(parseGrowthRange('90D'), { ok: true, range: '90D', days: 90 });
+  assert.equal(parseGrowthRange('180d').ok, false);
+
+  const res: any = {
+    statusCode: 200,
+    body: null,
+    status(code: number) {
+      this.statusCode = code;
+      return this;
+    },
+    json(payload: any) {
+      this.body = payload;
+      return this;
+    },
+  };
+
+  await getPlatformAnalytics({ query: { range: 'invalid' } } as any, res);
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.body.success, false);
+});
+
+test('GET /api/analytics/platform rejects unauthorized requests', async () => {
+  const app = createApp();
+  const learnerId = new mongoose.Types.ObjectId();
+  const learnerToken = jwt.sign({ id: learnerId.toString(), role: 'learner' }, config.jwtSecret, {
+    expiresIn: '1h',
+  });
+
+  const origUserFindById = User.findById;
+  User.findById = (() => ({
+    select: async () => ({
+      _id: learnerId,
+      name: 'Learner',
+      email: 'learner@test.com',
+      role: 'learner',
+      status: 'active',
+    }),
+  })) as any;
+
+  const invoke = (token?: string) =>
+    new Promise<{ status: number; data: any }>((resolve, reject) => {
+      const sock = new PassThrough() as any;
+      sock.remoteAddress = '127.0.0.1';
+      const req = new http.IncomingMessage(sock);
+      req.method = 'GET';
+      req.url = '/api/analytics/platform?range=7d';
+      req.headers = { host: '127.0.0.1', ...(token ? { authorization: `Bearer ${token}` } : {}) };
+      const chunks: Buffer[] = [];
+      const res = new http.ServerResponse(req);
+      res.assignSocket(sock);
+      res.write = ((c: any) => {
+        if (c) chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c));
+        return true;
+      }) as any;
+      res.end = ((c: any) => {
+        if (c) chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c));
+        const raw = Buffer.concat(chunks).toString('utf8');
+        resolve({ status: res.statusCode, data: raw ? JSON.parse(raw) : {} });
+        return res;
+      }) as any;
+      (app as any).handle(req, res, (err: any) => err && reject(err));
+      req.push(null);
+    });
+
+  try {
+    const unauth = await invoke();
+    assert.equal(unauth.status, 401);
+
+    const forbidden = await invoke(learnerToken);
+    assert.equal(forbidden.status, 403);
+    assert.equal(forbidden.data.code, 'FORBIDDEN_ROLE');
+  } finally {
+    User.findById = origUserFindById;
   }
 });
