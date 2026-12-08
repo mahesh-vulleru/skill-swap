@@ -3,6 +3,7 @@ import {
   ShieldCheck,
   Search,
   Bell,
+  Activity,
   ChevronDown,
   Menu,
   X,
@@ -87,6 +88,13 @@ const QUICK_SEARCH_ROUTES: QuickSearchEntry[] = [
     to: '/admin/notifications',
     keywords: 'notifications alerts bell messages',
     icon: Bell,
+  },
+  {
+    label: 'System Health',
+    description: 'Monitor live API, database, socket, and uptime telemetry',
+    to: '/admin/health',
+    keywords: 'health system uptime database socket diagnostics',
+    icon: Activity,
   },
   {
     label: 'Admin Help',
