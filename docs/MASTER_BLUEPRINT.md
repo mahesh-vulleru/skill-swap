@@ -1,7 +1,7 @@
 # SkillSwap – Knowledge Exchange Network: Master Architecture Blueprint
 
-**Document Version:** 4.0  
-**Status:** Phases 1–3 & Core Phase 4 Admin (Reports / Settings) Implemented | Audit Logs & Phases 5–6 Planned  
+**Document Version:** 4.1  
+**Status:** Phases 1–4 Implemented (Role Isolation, Live Analytics, Moderation, Settings & Audit Logs) | Phases 5–6 Planned  
 **Repository:** `https://github.com/mahesh-vulleru/skill-swap`  
 
 ---
@@ -191,17 +191,17 @@ Administrative Portal
 │   ├── Exchange Completion Conversion Funnel
 │   └── Monthly Active User & Swap Velocity Recharts
 ├── 4. Moderation & Dispute Queue (/admin/moderation) [Implemented]
-│   ├── User, Session & Message Report Queue (/api/admin/reports, /api/reports)
+│   ├── User, Session & Message Report Queues (/api/admin/moderation, /api/admin/reports, /api/reports)
 │   ├── Status Transitions (Pending -> Under Review -> Resolved / Dismissed)
-│   └── Mandatory Resolution Notes & Reviewer Tracking
+│   └── Resolution Notes & Reviewer Attribution
 ├── 5. Platform Configuration (/admin/settings) [Implemented]
 │   ├── Credit Economy Constants (Welcome Credits, Session Award, Review Bonus)
 │   ├── Default Meeting Mode & Platform Maintenance Mode Toggle
 │   └── Persistent MongoDB Settings (PlatformSettings)
-└── 6. Security Audit Logs (/admin/audit-logs) [Phase 4 - Planned]
-    ├── Immutable Administrative Event Ledger
-    ├── IP Telemetry & Sign-in Audit Trail
-    └── Permission Modification History
+└── 6. Security Audit Logs (/admin/audit-logs) [Implemented]
+    ├── Immutable Administrative Event Ledger (AuditLog Model)
+    ├── Category, Action & Search Filtering (/api/admin/audit-logs)
+    └── Actor Attribution, IP Telemetry & Mutation History
 ```
 
 ---
@@ -210,11 +210,6 @@ Administrative Portal
 
 ```mermaid
 flowchart TD
-    subgraph Phase 04 [Phase 04: Audit Logs & Live Analytics]
-        P4_1["Persistent AuditLog Model & /api/admin/audit-logs"]
-        P4_2["Live MongoDB Aggregations for Platform Analytics"]
-    end
-
     subgraph Phase 05 [Phase 05: Real-Time Multimedia Collaboration]
         P5_1["In-Browser WebRTC Peer-to-Peer Video Call"]
         P5_2["Live Interactive Whiteboard & Code Editor"]
@@ -228,17 +223,14 @@ flowchart TD
         P6_4["Production Cloud Deployment (AWS / GCP / Vercel)"]
     end
 
-    Phase 04 --> Phase 05 --> Phase 06
+    Phase 05 --> Phase 06
 ```
 
 ### Breakdown of Remaining Work:
-1. **Phase 4 Remaining Items:**
-   - **Audit Log Persistence:** Create `AuditLog` model and `/api/admin/audit-logs` endpoint to persist admin status, role, moderation, and settings actions.
-   - **Live Platform Analytics Aggregations:** Replace remaining static monthly/category placeholders in `/api/analytics/platform`.
-2. **Phase 5 – Real-Time Multimedia:**
+1. **Phase 5 – Real-Time Multimedia:**
    - Embed WebRTC video directly into `/my-sessions` so users don't need external Google Meet links.
    - Add a collaborative code scratchpad and chat file attachments.
-3. **Phase 6 – Production Deployment:**
+2. **Phase 6 – Production Deployment:**
    - Containerize client and server via Docker Compose.
    - Enforce rate limiting, TLS, and Redis session/match caching in production.
 
