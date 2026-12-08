@@ -1,30 +1,26 @@
-import { Request, Response } from 'express';
-import { User, UserRole } from '../models/User';
+import { Response } from 'express';
 import { AuthRequest } from '../middleware/authMiddleware';
+import { User, UserRole } from '../models/User';
+import { extractRequestIp, recordAuditEvent } from '../services/auditService';
 import { escapeRegex, isValidObjectId } from '../utils/security';
 
-export const getAllUsersAdmin = async (req: Request, res: Response): Promise<void> => {
+export const getAllUsersAdmin = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { search, role, status } = req.query;
-    const andClauses: any[] = [];
+    const filter: any = {};
 
     if (search && typeof search === 'string' && search.trim()) {
-      const sanitized = escapeRegex(search.trim());
-      const regex = new RegExp(sanitized, 'i');
-      andClauses.push({
-        $or: [{ name: regex }, { email: regex }, { location: regex }],
-      });
+      const regex = new RegExp(escapeRegex(search.trim()), 'i');
+      filter.$or = [{ name: regex }, { email: regex }, { location: regex }];
     }
 
-    if (role && typeof role === 'string' && role !== 'all') {
-      andClauses.push({ role });
+    if (role && role !== 'all') {
+      filter.role = role;
     }
 
-    if (status && typeof status === 'string' && status !== 'all') {
-      andClauses.push({ status });
+    if (status && status !== 'all') {
+      filter.status = status;
     }
-
-    const filter = andClauses.length > 0 ? { $and: andClauses } : {};
 
     const users = await User.find(filter).select('-password').sort({ createdAt: -1 });
     res.status(200).json({ success: true, count: users.length, users });
@@ -35,15 +31,13 @@ export const getAllUsersAdmin = async (req: Request, res: Response): Promise<voi
 
 export const updateUserStatusAdmin = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const currentAdminId = req.user?._id?.toString();
     const { id } = req.params;
+    const { status, role, credits } = req.body;
 
     if (!isValidObjectId(id)) {
       res.status(400).json({ success: false, message: 'Invalid user ID format.' });
       return;
     }
-
-    const { status, role, credits } = req.body;
 
     const user = await User.findById(id);
     if (!user) {
@@ -51,54 +45,74 @@ export const updateUserStatusAdmin = async (req: AuthRequest, res: Response): Pr
       return;
     }
 
-    // Security Hardening: Prevent self-lockout
-    if (id === currentAdminId) {
-      if (status === 'inactive') {
+    if (id === req.user?._id?.toString()) {
+      if (status === 'inactive' || (role && role !== 'admin')) {
         res.status(400).json({
           success: false,
-          message: 'Operation rejected: You cannot deactivate your own administrator account.',
-        });
-        return;
-      }
-      if (role && role !== 'admin') {
-        res.status(400).json({
-          success: false,
-          message: 'Operation rejected: You cannot revoke your own administrator role.',
+          message: 'You cannot deactivate or revoke your own administrator account.',
         });
         return;
       }
     }
 
-    if (status) {
-      if (!['active', 'inactive'].includes(status)) {
-        res.status(400).json({ success: false, message: 'Invalid status value.' });
-        return;
-      }
-      user.status = status;
+    if (status && !['active', 'inactive'].includes(status)) {
+      res.status(400).json({ success: false, message: 'Invalid status value.' });
+      return;
     }
 
-    if (role) {
-      const validRoles: UserRole[] = ['learner', 'mentor', 'learner_mentor', 'admin'];
-      if (!validRoles.includes(role)) {
-        res.status(400).json({ success: false, message: 'Invalid role value.' });
-        return;
-      }
-      user.role = role;
+    const validRoles: UserRole[] = ['learner', 'mentor', 'learner_mentor', 'admin'];
+    if (role && !validRoles.includes(role)) {
+      res.status(400).json({ success: false, message: 'Invalid role value.' });
+      return;
     }
 
-    if (credits !== undefined) {
-      const numCredits = Number(credits);
-      if (isNaN(numCredits) || numCredits < 0) {
-        res.status(400).json({ success: false, message: 'Credits must be a non-negative number.' });
-        return;
-      }
-      user.credits = numCredits;
+    if (credits !== undefined && (!Number.isFinite(Number(credits)) || Number(credits) < 0)) {
+      res.status(400).json({ success: false, message: 'Credits must be a non-negative number.' });
+      return;
     }
+
+    const previous = {
+      status: user.status,
+      role: user.role,
+      credits: user.credits,
+    };
+
+    if (status) user.status = status;
+    if (role) user.role = role;
+    if (credits !== undefined) user.credits = Number(credits);
 
     await user.save();
-    const safeUser = user.toObject();
-    delete safeUser.password;
 
+    const action =
+      role && role !== previous.role
+        ? 'USER_ROLE_UPDATED'
+        : status && status !== previous.status
+          ? 'USER_STATUS_UPDATED'
+          : 'USER_ACCOUNT_UPDATED';
+
+    await recordAuditEvent({
+      action,
+      category: 'user_management',
+      actorId: req.user?._id?.toString() || null,
+      actorName: req.user?.name || 'Admin',
+      actorRole: req.user?.role || 'admin',
+      targetType: 'User',
+      targetId: user._id.toString(),
+      targetLabel: user.email || user.name,
+      status: String(user.status || 'SUCCESS').toUpperCase(),
+      details: {
+        previous,
+        next: {
+          status: user.status,
+          role: user.role,
+          credits: user.credits,
+        },
+      },
+      ipAddress: extractRequestIp(req),
+    });
+
+    const safeUser = typeof user.toObject === 'function' ? user.toObject() : { ...user };
+    delete safeUser.password;
     res.status(200).json({ success: true, message: 'User updated successfully!', user: safeUser });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message || 'Error updating user.' });
@@ -107,28 +121,35 @@ export const updateUserStatusAdmin = async (req: AuthRequest, res: Response): Pr
 
 export const deleteUserAdmin = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const currentAdminId = req.user?._id?.toString();
     const { id } = req.params;
-
     if (!isValidObjectId(id)) {
       res.status(400).json({ success: false, message: 'Invalid user ID format.' });
       return;
     }
-
-    // Prevent self-deletion
-    if (id === currentAdminId) {
-      res.status(400).json({
-        success: false,
-        message: 'Operation rejected: You cannot delete your own administrator account.',
-      });
+    if (id === req.user?._id?.toString()) {
+      res.status(400).json({ success: false, message: 'You cannot delete your own administrator account.' });
       return;
     }
+    const deletedUser = await User.findByIdAndDelete(id);
 
-    const deleted = await User.findByIdAndDelete(id);
-    if (!deleted) {
+    if (!deletedUser) {
       res.status(404).json({ success: false, message: 'User not found.' });
       return;
     }
+
+    await recordAuditEvent({
+        action: 'USER_DELETED',
+        category: 'user_management',
+        actorId: req.user?._id?.toString() || null,
+        actorName: req.user?.name || 'Admin',
+        actorRole: req.user?.role || 'admin',
+        targetType: 'User',
+        targetId: deletedUser._id.toString(),
+        targetLabel: deletedUser.email || deletedUser.name,
+        status: 'DELETED',
+        details: { deletedRole: deletedUser.role },
+        ipAddress: extractRequestIp(req),
+    });
 
     res.status(200).json({ success: true, message: 'User deleted successfully.' });
   } catch (error: any) {

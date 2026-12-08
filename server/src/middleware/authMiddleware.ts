@@ -7,6 +7,24 @@ export interface AuthRequest extends Request {
   user?: IUser;
 }
 
+const resolveUserFromHeader = async (authHeader?: string): Promise<IUser | null> => {
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return null;
+  }
+
+  const token = authHeader.split(' ')[1];
+  if (!token || token.trim() === '') {
+    return null;
+  }
+
+  const decoded = jwt.verify(token, config.jwtSecret) as { id: string; role: string };
+  const user = await User.findById(decoded.id).select('-password');
+  if (!user || user.status === 'inactive') {
+    return null;
+  }
+
+  return user;
+};
 export const authenticate = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const authHeader = req.headers.authorization;
@@ -49,6 +67,23 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
   }
 };
 
+export const optionalAuthenticate = async (
+  req: AuthRequest,
+  _res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const user = await resolveUserFromHeader(req.headers.authorization);
+    if (user) {
+      req.user = user;
+    }
+  } catch {
+    // Non-blocking: invalid or expired tokens fall back to anonymous matching
+    req.user = undefined;
+  }
+  next();
+};
+
 export const requireRole = (allowedRoles: UserRole[]) => {
   return (req: AuthRequest, res: Response, next: NextFunction): void => {
     if (!req.user) {
@@ -68,30 +103,3 @@ export const requireRole = (allowedRoles: UserRole[]) => {
     next();
   };
 };
-
-export const optionalAuthenticate = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
-  try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      next();
-      return;
-    }
-
-    const token = authHeader.split(' ')[1];
-    if (!token || token.trim() === '') {
-      next();
-      return;
-    }
-
-    const decoded = jwt.verify(token, config.jwtSecret) as { id: string; role: string };
-    const user = await User.findById(decoded.id).select('-password');
-    if (user && user.status === 'active') {
-      req.user = user;
-    }
-    next();
-  } catch {
-    // Optional auth - proceed unauthenticated if verification fails
-    next();
-  }
-};
-

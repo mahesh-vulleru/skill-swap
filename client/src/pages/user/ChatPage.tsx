@@ -1,19 +1,29 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useParams } from 'react-router-dom';
-import { Send, Paperclip, MessageSquare, Circle, CheckCheck, ArrowLeft } from 'lucide-react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useParams, useSearchParams } from 'react-router-dom';
+import { Send, Paperclip, MessageSquare, Circle, CheckCheck, ArrowLeft, Flag } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { Button } from '../../components/common/Button';
 import { Avatar } from '../../components/common/Avatar';
 import { Breadcrumbs } from '../../components/common/Breadcrumbs';
+import { ReportModal } from '../../components/common/ReportModal';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { api } from '../../services/api';
 import { getSocket } from '../../services/socket';
 import { IMessage, IConversation, IUser } from '../../types';
+import {
+  appendUniqueMessage,
+  deduplicateMessages,
+  extractUserId,
+  isMessageForConversation,
+} from '../../utils/chatUtils';
 
 export const ChatPage: React.FC = () => {
+  const { userId } = useParams();
+  const [searchParams] = useSearchParams();
+  const targetUserId = userId || searchParams.get('partnerId');
+
   const { user } = useAuth();
-  const { userId: urlUserId } = useParams<{ userId?: string }>();
   const socket = getSocket(user?._id);
   const { info } = useToast();
 
@@ -23,17 +33,34 @@ export const ChatPage: React.FC = () => {
   const [inputMessage, setInputMessage] = useState('');
   const [loading, setLoading] = useState(true);
   const [mobileView, setMobileView] = useState<'list' | 'chat'>('list');
+  const [reportTarget, setReportTarget] = useState<{
+    targetType: 'user' | 'message';
+    targetId: string;
+    targetLabel: string;
+  } | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const selectedPartnerRef = useRef<IUser | null>(null);
+
+  useEffect(() => {
+    selectedPartnerRef.current = selectedPartner;
+  }, [selectedPartner]);
+
+  // Reset conversation state if authenticated user changes
+  useEffect(() => {
+    setSelectedPartner(null);
+    setMessages([]);
+  }, [user?._id]);
 
   // Fetch conversations list
-  const fetchConversations = async () => {
+  const fetchConversations = useCallback(async () => {
+    if (!user?._id) return;
     try {
       const res = await api.get('/messages/conversations');
       if (res.data?.success) {
-        const convList = res.data.conversations || [];
-        setConversations(convList);
-        if (!urlUserId && !selectedPartner && convList.length > 0) {
-          setSelectedPartner(convList[0].partner);
+        const list = res.data.conversations || [];
+        setConversations(list);
+        if (!selectedPartnerRef.current && !targetUserId && list.length > 0) {
+          setSelectedPartner(list[0].partner);
         }
       }
     } catch (err) {
@@ -41,24 +68,23 @@ export const ChatPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [user?._id, targetUserId]);
 
   useEffect(() => {
     fetchConversations();
-  }, [user]);
+  }, [fetchConversations]);
 
-  // Handle URL partner parameter: /chat/:userId
+  // Handle route / search param target user selection
   useEffect(() => {
-    if (!urlUserId) return;
+    if (!targetUserId) return;
+    if (selectedPartner && selectedPartner._id === targetUserId) return;
 
-    // Check if partner already in conversation list
-    const found = conversations.find((c) => c.partner._id === urlUserId);
-    if (found) {
-      setSelectedPartner(found.partner);
+    const existing = conversations.find((c) => c.partner?._id === targetUserId);
+    if (existing) {
+      setSelectedPartner(existing.partner);
       setMobileView('chat');
     } else {
-      // Fetch user profile from API and initiate chat
-      api.get(`/users/${urlUserId}`)
+      api.get(`/users/${targetUserId}`)
         .then((res) => {
           if (res.data?.success && res.data.user) {
             setSelectedPartner(res.data.user);
@@ -67,41 +93,55 @@ export const ChatPage: React.FC = () => {
         })
         .catch(console.error);
     }
-  }, [urlUserId, conversations]);
+  }, [targetUserId, conversations, selectedPartner]);
 
-  // Fetch messages for selected partner
+  // Fetch messages for selected partner (with stale-response cancellation)
   useEffect(() => {
-    if (!selectedPartner) return;
+    if (!selectedPartner?._id) {
+      setMessages([]);
+      return;
+    }
+
+    let cancelled = false;
+    setMessages([]);
 
     api.get(`/messages/${selectedPartner._id}`)
       .then((res) => {
+        if (cancelled) return;
         if (res.data?.success) {
-          setMessages(res.data.messages || []);
+          const filtered = (res.data.messages || []).filter((m: IMessage) =>
+            isMessageForConversation(m, user?._id, selectedPartner._id)
+          );
+          setMessages(deduplicateMessages(filtered));
         }
       })
       .catch(console.error);
 
-    // Listen for incoming messages from Socket.IO
-    const handleReceiveMessage = (msg: IMessage) => {
-      const partnerId = selectedPartner._id;
-      const msgSenderId = typeof msg.sender === 'object' ? msg.sender._id : msg.sender;
-      const msgReceiverId = typeof msg.receiver === 'object' ? msg.receiver._id : msg.receiver;
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedPartner?._id, user?._id]);
 
-      if (msgSenderId === partnerId || msgReceiverId === partnerId) {
-        setMessages((prev) => {
-          if (prev.some((m) => m._id === msg._id)) return prev;
-          return [...prev, msg];
-        });
+  // Register Socket.IO message listeners once per socket/user connection
+  useEffect(() => {
+    if (!user?._id) return;
+
+    const handleIncomingMessage = (msg: IMessage) => {
+      const activePartnerId = selectedPartnerRef.current?._id;
+      if (isMessageForConversation(msg, user._id, activePartnerId)) {
+        setMessages((prev) => appendUniqueMessage(prev, msg));
       }
       fetchConversations();
     };
 
-    socket.on('receive_message', handleReceiveMessage);
+    socket.on('receive_message', handleIncomingMessage);
+    socket.on('message_sent', handleIncomingMessage);
 
     return () => {
-      socket.off('receive_message', handleReceiveMessage);
+      socket.off('receive_message', handleIncomingMessage);
+      socket.off('message_sent', handleIncomingMessage);
     };
-  }, [selectedPartner]);
+  }, [socket, user?._id, fetchConversations]);
 
   // Scroll to bottom on new message
   useEffect(() => {
@@ -116,17 +156,13 @@ export const ChatPage: React.FC = () => {
     setInputMessage('');
 
     try {
-      // REST API creates message and broadcasts via Socket.IO to receiver, eliminating duplicates
       const res = await api.post('/messages', {
         receiverId: selectedPartner._id,
         content,
       });
 
-      if (res.data?.success) {
-        setMessages((prev) => {
-          if (prev.some((m) => m._id === res.data.message._id)) return prev;
-          return [...prev, res.data.message];
-        });
+      if (res.data?.success && res.data.message) {
+        setMessages((prev) => appendUniqueMessage(prev, res.data.message));
         fetchConversations();
       }
     } catch (err) {
@@ -142,6 +178,17 @@ export const ChatPage: React.FC = () => {
   const handleAttachmentClick = () => {
     info('Attachment upload is enabled for active chat sessions.', 'File Attachment');
   };
+
+  const displayConversations = [...conversations];
+  if (selectedPartner && !conversations.some((c) => c.partner?._id === selectedPartner._id)) {
+    displayConversations.unshift({
+      partner: selectedPartner,
+      lastMessage: 'Direct conversation',
+      timestamp: new Date().toISOString(),
+      unreadCount: 0,
+      online: true,
+    });
+  }
 
   return (
     <div className="min-h-screen bg-cream-100 flex flex-col">
@@ -164,19 +211,19 @@ export const ChatPage: React.FC = () => {
             <div className="p-4 border-b border-stone-200 bg-white flex items-center justify-between">
               <h3 className="text-sm font-bold text-stone-900">Conversations</h3>
               <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-forest-100 text-forest-800">
-                {conversations.length} Active
+                {displayConversations.length} Active
               </span>
             </div>
 
             <div className="flex-1 overflow-y-auto divide-y divide-stone-100">
               {loading ? (
                 <div className="p-6 text-center text-xs text-stone-400">Loading conversations...</div>
-              ) : conversations.length === 0 ? (
+              ) : displayConversations.length === 0 ? (
                 <div className="p-8 text-center text-xs text-stone-400">
                   No chat conversations yet. Propose an exchange to start messaging!
                 </div>
               ) : (
-                conversations.map((conv) => (
+                displayConversations.map((conv) => (
                   <div
                     key={conv.partner._id}
                     onClick={() => handleSelectPartner(conv.partner)}
@@ -247,6 +294,23 @@ export const ChatPage: React.FC = () => {
                       </p>
                     </div>
                   </div>
+
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      setReportTarget({
+                        targetType: 'user',
+                        targetId: selectedPartner._id,
+                        targetLabel: selectedPartner.name,
+                      })
+                    }
+                    leftIcon={<Flag className="w-3.5 h-3.5 text-rose-500" />}
+                    className="text-stone-500 hover:text-rose-600"
+                  >
+                    Report User
+                  </Button>
                 </div>
 
                 {/* Message History Feed */}
@@ -257,8 +321,11 @@ export const ChatPage: React.FC = () => {
                     </div>
                   ) : (
                     messages.map((msg) => {
-                      const senderId = typeof msg.sender === 'object' ? msg.sender._id : msg.sender;
+                      const senderId = extractUserId(msg.sender);
                       const isMe = senderId === user?._id;
+                      const formattedTime = msg.createdAt
+                        ? new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                        : 'Just now';
 
                       return (
                         <div
@@ -282,11 +349,29 @@ export const ChatPage: React.FC = () => {
                           >
                             <p className="break-words">{msg.content}</p>
                             <div
-                              className={`text-[9px] mt-1 flex items-center justify-end gap-1 ${
+                              className={`text-[9px] mt-1 flex items-center justify-end gap-1.5 ${
                                 isMe ? 'text-emerald-200' : 'text-stone-400'
                               }`}
                             >
-                              <span>Just now</span>
+                              {!isMe && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setReportTarget({
+                                      targetType: 'message',
+                                      targetId: msg._id,
+                                      targetLabel: `Message from ${selectedPartner.name}`,
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-0.5 text-stone-400 hover:text-rose-600 transition-colors"
+                                  title="Report message"
+                                  aria-label="Report message"
+                                >
+                                  <Flag className="w-2.5 h-2.5" />
+                                  <span>Report</span>
+                                </button>
+                              )}
+                              <span>{formattedTime}</span>
                               {isMe && <CheckCheck className="w-3 h-3 text-action" />}
                             </div>
                           </div>
@@ -339,6 +424,16 @@ export const ChatPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {reportTarget && (
+        <ReportModal
+          isOpen={Boolean(reportTarget)}
+          onClose={() => setReportTarget(null)}
+          targetType={reportTarget.targetType}
+          targetId={reportTarget.targetId}
+          targetLabel={reportTarget.targetLabel}
+        />
+      )}
     </div>
   );
 };

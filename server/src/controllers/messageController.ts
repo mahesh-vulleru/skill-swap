@@ -22,7 +22,7 @@ export const getConversations = async (req: AuthRequest, res: Response): Promise
       if (m.receiver.toString() !== currentUserId.toString()) partnerIds.add(m.receiver.toString());
     });
 
-    const partners = await User.find({ _id: { $in: Array.from(partnerIds) } }).select('name avatar role status rating');
+    const partners = await User.find({ _id: { $in: Array.from(partnerIds) } }).select('name avatar role status rating location');
 
     const conversations = partners.map((partner) => {
       const lastMsg = messages.find(
@@ -39,7 +39,7 @@ export const getConversations = async (req: AuthRequest, res: Response): Promise
         lastMessage: lastMsg?.content || 'Started conversation',
         timestamp: lastMsg?.createdAt || new Date(),
         unreadCount,
-        online: partner.status === 'active',
+        online: true,
       };
     });
 
@@ -52,15 +52,15 @@ export const getConversations = async (req: AuthRequest, res: Response): Promise
 export const getMessagesWithUser = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const currentUserId = req.user?._id;
-    if (!currentUserId) {
-      res.status(401).json({ success: false, message: 'Unauthorized' });
-      return;
-    }
-
     const { userId } = req.params;
 
     if (!isValidObjectId(userId)) {
       res.status(400).json({ success: false, message: 'Invalid partner user ID.' });
+      return;
+    }
+
+    if (!currentUserId) {
+      res.status(401).json({ success: false, message: 'Unauthorized' });
       return;
     }
 
@@ -74,7 +74,7 @@ export const getMessagesWithUser = async (req: AuthRequest, res: Response): Prom
       .populate('sender', 'name avatar')
       .populate('receiver', 'name avatar');
 
-    // Mark as read
+    // Mark incoming messages as read
     await Message.updateMany(
       { sender: userId, receiver: currentUserId, read: false },
       { $set: { read: true } }
@@ -89,11 +89,6 @@ export const getMessagesWithUser = async (req: AuthRequest, res: Response): Prom
 export const sendMessage = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const senderId = req.user?._id;
-    if (!senderId) {
-      res.status(401).json({ success: false, message: 'Unauthorized' });
-      return;
-    }
-
     const { receiverId, content, attachmentUrl } = req.body;
 
     if (!receiverId || !content) {
@@ -106,24 +101,19 @@ export const sendMessage = async (req: AuthRequest, res: Response): Promise<void
       return;
     }
 
-    if (senderId.toString() === receiverId.toString()) {
-      res.status(400).json({ success: false, message: 'Cannot send message to yourself.' });
+    if (senderId && senderId.toString() === receiverId.toString()) {
+      res.status(400).json({ success: false, message: 'Cannot send messages to yourself.' });
       return;
     }
 
     const cleanContent = String(content).trim();
-    if (!cleanContent) {
-      res.status(400).json({ success: false, message: 'Message content cannot be empty.' });
+    if (!cleanContent || cleanContent.length > 5000) {
+      res.status(400).json({ success: false, message: 'Message content must be between 1 and 5000 characters.' });
       return;
     }
 
-    if (cleanContent.length > 5000) {
-      res.status(400).json({ success: false, message: 'Message content exceeds 5000 characters.' });
-      return;
-    }
-
-    const receiverExists = await User.findById(receiverId);
-    if (!receiverExists || receiverExists.status === 'inactive') {
+    const receiver = await User.findById(receiverId).select('status');
+    if (!receiver || receiver.status === 'inactive') {
       res.status(404).json({ success: false, message: 'Recipient not found or inactive.' });
       return;
     }
@@ -140,10 +130,12 @@ export const sendMessage = async (req: AuthRequest, res: Response): Promise<void
       .populate('sender', 'name avatar')
       .populate('receiver', 'name avatar');
 
-    // Real-time broadcast to receiver's private room via Socket.IO
     const io = req.app.get('io');
-    if (io) {
+    if (io && populated) {
       io.to(`user:${receiverId}`).emit('receive_message', populated);
+      if (senderId) {
+        io.to(`user:${senderId}`).emit('message_sent', populated);
+      }
     }
 
     res.status(201).json({ success: true, message: populated });

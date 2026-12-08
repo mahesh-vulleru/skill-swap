@@ -4,7 +4,7 @@ import { optionalAuthenticate } from '../middleware/authMiddleware';
 
 const router = Router();
 
-// Extract authenticated user profile when token is present
+// Allow optional auth header extraction for personalized matching without blocking public callers
 router.get('/', optionalAuthenticate, getMatches);
 
 export default router;

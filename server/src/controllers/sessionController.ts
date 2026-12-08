@@ -1,22 +1,47 @@
 import { Response } from 'express';
-import { Session, SessionStatus } from '../models/Session';
+import { Session } from '../models/Session';
 import { User } from '../models/User';
-import { CreditTransaction } from '../models/CreditTransaction';
-import { Notification } from '../models/Notification';
 import { AuthRequest } from '../middleware/authMiddleware';
+import { createAndEmitNotification } from '../services/notificationService';
+import { getEffectivePlatformSettings } from '../services/settingsService';
+import {
+  completeSessionAtomically,
+  LedgerError,
+} from '../services/creditLedgerService';
+import {
+  DEFAULT_TIMEZONE,
+  resolveTimezone,
+  toUtcSessionInterval,
+  validateSessionAgainstAvailability,
+} from '../services/availabilityService';
+import {
+  bookSessionAtomically,
+  findParticipantConflict,
+  SessionConflictError,
+  withParticipantLocks,
+} from '../services/sessionBookingService';
 import { isValidObjectId } from '../utils/security';
 
 export const getSessions = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const userId = req.user?._id;
-    if (!userId) {
-      res.status(401).json({ success: false, message: 'Authentication required.' });
-      return;
-    }
-
+    const userRole = req.user?.role;
     const { status } = req.query;
 
-    const filter: any = { $or: [{ mentor: userId }, { learner: userId }] };
+    let filter: any = {};
+    if (userRole === 'mentor') {
+      // Mentors strictly retrieve only sessions they are teaching
+      filter = { mentor: userId };
+    } else if (userRole === 'learner') {
+      // Learners strictly retrieve only sessions they are attending
+      filter = { learner: userId };
+    } else if (userRole === 'admin') {
+      // Admins can see all platform sessions
+      filter = {};
+    } else {
+      filter = { $or: [{ mentor: userId }, { learner: userId }] };
+    }
+
     if (status && status !== 'all') {
       filter.status = status;
     }
@@ -35,12 +60,19 @@ export const getSessions = async (req: AuthRequest, res: Response): Promise<void
 export const createSession = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const currentUserId = req.user?._id;
-    if (!currentUserId) {
-      res.status(401).json({ success: false, message: 'Authentication required.' });
-      return;
-    }
-
-    const { partnerId, skill, topic, date, time, durationMinutes, mode, notes, exchangeId } = req.body;
+    const {
+      partnerId,
+      skill,
+      topic,
+      date,
+      time,
+      durationMinutes,
+      mode,
+      notes,
+      exchangeId,
+      timezone,
+      enforceAvailability,
+    } = req.body;
 
     if (!partnerId || !skill || !topic || !date || !time) {
       res.status(400).json({ success: false, message: 'Partner, skill, topic, date, and time are required.' });
@@ -52,62 +84,78 @@ export const createSession = async (req: AuthRequest, res: Response): Promise<vo
       return;
     }
 
-    if (currentUserId.toString() === partnerId.toString()) {
-      res.status(400).json({ success: false, message: 'You cannot schedule a learning session with yourself.' });
+    if (currentUserId && currentUserId.toString() === partnerId.toString()) {
+      res.status(400).json({ success: false, message: 'Cannot schedule a session with yourself.' });
       return;
     }
 
-    const partner = await User.findById(partnerId);
-    if (!partner || partner.status === 'inactive') {
-      res.status(404).json({ success: false, message: 'Session partner not found or inactive.' });
+    const effectiveDuration = durationMinutes !== undefined ? Number(durationMinutes) : 60;
+    if (!Number.isFinite(effectiveDuration) || effectiveDuration <= 0 || effectiveDuration > 480) {
+      res.status(400).json({
+        success: false,
+        message: 'Session durationMinutes must be a positive number up to 480 minutes.',
+      });
       return;
     }
 
-    // Validate date format (YYYY-MM-DD)
-    const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
-    if (!dateRegex.test(String(date).trim())) {
-      res.status(400).json({ success: false, message: 'Invalid date format. Expected YYYY-MM-DD.' });
+    const sessionTimezone = resolveTimezone(timezone ?? req.user?.timezone);
+    const requestedUtc = toUtcSessionInterval(date, time, effectiveDuration, sessionTimezone);
+    if (!requestedUtc) {
+      res.status(400).json({
+        success: false,
+        message: 'Invalid session date or time format. Expected YYYY-MM-DD and HH:mm.',
+      });
       return;
     }
 
-    const sessionDate = new Date(date);
-    if (isNaN(sessionDate.getTime())) {
-      res.status(400).json({ success: false, message: 'Invalid date provided.' });
+    const partner = await User.findById(partnerId).select('name availability timezone availabilitySlots');
+    if (!partner) {
+      res.status(404).json({ success: false, message: 'Partner user not found.' });
       return;
     }
 
-    // Validate mode
-    const allowedModes = ['Google Meet', 'Zoom', 'SkillSwap Live Video'];
-    const chosenMode = allowedModes.includes(mode) ? mode : 'Google Meet';
-
-    const cleanSkill = String(skill).trim();
-    const cleanTopic = String(topic).trim();
-    const cleanTime = String(time).trim();
-    const cleanDuration = Number(durationMinutes) > 0 && Number(durationMinutes) <= 300 ? Number(durationMinutes) : 60;
-
-    const randomRoomId = Math.random().toString(36).substring(2, 7);
-    const meetingLink = `https://meet.google.com/ss-${randomRoomId}`;
-
-    const session = await Session.create({
-      mentor: currentUserId,
-      learner: partnerId,
-      skill: cleanSkill,
-      topic: cleanTopic,
-      date: String(date).trim(),
-      time: cleanTime,
-      durationMinutes: cleanDuration,
-      mode: chosenMode,
-      meetingLink,
-      notes: notes ? String(notes).trim() : '',
-      status: 'upcoming',
-      ...(exchangeId && isValidObjectId(exchangeId) ? { exchangeId } : {}),
+    const availabilityCheck = validateSessionAgainstAvailability({
+      date,
+      time,
+      durationMinutes: effectiveDuration,
+      timezone: sessionTimezone,
+      partnerProfile: partner,
+      userProfile: req.user,
     });
 
-    // Notify partner
-    await Notification.create({
+    if (enforceAvailability === true && !availabilityCheck.valid) {
+      res.status(400).json({
+        success: false,
+        message: availabilityCheck.reason || 'Requested slot is outside partner availability.',
+        availabilityCheck,
+      });
+      return;
+    }
+
+    const settings = await getEffectivePlatformSettings();
+
+    const session = await bookSessionAtomically({
+      mentorId: String(currentUserId),
+      learnerId: String(partnerId),
+      skill,
+      topic,
+      date,
+      time,
+      durationMinutes: effectiveDuration,
+      timezone: sessionTimezone,
+      startMs: requestedUtc.startMs,
+      endMs: requestedUtc.endMs,
+      mode: mode || settings.defaultMeetingMode,
+      meetingLink: `https://meet.google.com/ss-${Math.random().toString(36).substring(2, 7)}`,
+      notes: notes || '',
+      exchangeId: exchangeId || undefined,
+    });
+
+    // Notify partner (non-blocking)
+    await createAndEmitNotification({
       user: partnerId,
       title: 'New Session Scheduled',
-      message: `${req.user?.name || 'A partner'} scheduled a '${cleanSkill}' session for ${date} at ${cleanTime}.`,
+      message: `${req.user?.name || 'A partner'} scheduled a '${skill}' session for ${date} at ${time} (${sessionTimezone}).`,
       type: 'session_scheduled',
       link: '/my-sessions',
     });
@@ -116,33 +164,76 @@ export const createSession = async (req: AuthRequest, res: Response): Promise<vo
       .populate('mentor', 'name avatar role location rating reputationScore')
       .populate('learner', 'name avatar role location rating reputationScore');
 
-    res.status(201).json({ success: true, message: 'Session scheduled successfully!', session: populated });
+    res.status(201).json({
+      success: true,
+      message: 'Session scheduled successfully!',
+      session: populated,
+      availabilityCheck,
+    });
   } catch (error: any) {
+    if (error instanceof SessionConflictError) {
+      res.status(409).json({
+        success: false,
+        code: error.code,
+        message: error.message,
+        conflict: error.conflict,
+      });
+      return;
+    }
     res.status(500).json({ success: false, message: error.message || 'Error scheduling session.' });
   }
 };
 
 export const updateSessionStatus = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const currentUserId = req.user?._id;
-    if (!currentUserId) {
-      res.status(401).json({ success: false, message: 'Authentication required.' });
-      return;
-    }
-
-    const { id } = req.params;
+    const rawId = req.params.id;
+    const id = Array.isArray(rawId) ? rawId[0] : rawId;
     const { status } = req.body;
+    const currentUserId = req.user?._id?.toString() || '';
+    const isAdmin = req.user?.role === 'admin';
 
     if (!isValidObjectId(id)) {
       res.status(400).json({ success: false, message: 'Invalid session ID format.' });
       return;
     }
 
-    const allowedStatuses: SessionStatus[] = ['upcoming', 'ongoing', 'completed', 'cancelled'];
-    if (!allowedStatuses.includes(status)) {
-      res.status(400).json({
-        success: false,
-        message: `Invalid status. Allowed values are: ${allowedStatuses.join(', ')}.`,
+    if (!['upcoming', 'ongoing', 'completed', 'cancelled'].includes(status)) {
+      res.status(400).json({ success: false, message: 'Invalid status.' });
+      return;
+    }
+
+    if (status === 'completed') {
+      const settings = await getEffectivePlatformSettings();
+      const teachingReward = settings.sessionTeachingCredits;
+
+      const { session: completedSession } = await completeSessionAtomically({
+        sessionId: id,
+        actorUserId: currentUserId,
+        isAdmin,
+        mentorCredits: teachingReward,
+      });
+
+      // Notify participants non-fatally after the atomic ledger commit succeeds
+      await createAndEmitNotification({
+        user: completedSession.mentor,
+        title: `Session Completed (+${teachingReward} Credits)`,
+        message: `You earned ${teachingReward} credits for completing your mentorship session on '${completedSession.skill}'!`,
+        type: 'session_completed',
+        link: '/credits',
+      });
+
+      await createAndEmitNotification({
+        user: completedSession.learner,
+        title: 'Session Completed',
+        message: `Your learning session on '${completedSession.skill}' is marked completed. Leave a review for your mentor!`,
+        type: 'session_completed',
+        link: `/reviews?sessionId=${completedSession._id}&partnerId=${completedSession.mentor}`,
+      });
+
+      res.status(200).json({
+        success: true,
+        message: 'Session status updated to completed!',
+        session: completedSession,
       });
       return;
     }
@@ -153,88 +244,95 @@ export const updateSessionStatus = async (req: AuthRequest, res: Response): Prom
       return;
     }
 
-    const isMentor = session.mentor.toString() === currentUserId.toString();
-    const isLearner = session.learner.toString() === currentUserId.toString();
+    const mentorId = session.mentor.toString();
+    const learnerId = session.learner.toString();
 
-    // IDOR Check: user must be participant or admin
-    if (!isMentor && !isLearner && req.user?.role !== 'admin') {
+    // Authorization: Only participants or admin can update status
+    if (currentUserId !== mentorId && currentUserId !== learnerId && !isAdmin) {
       res.status(403).json({
         success: false,
-        message: 'Forbidden. You are not a participant in this session.',
+        message: 'Only session participants or administrators can update session status.',
       });
       return;
     }
 
-    // State transition rules
-    if (session.status === 'completed' || session.status === 'cancelled') {
+    // Business Rules: Prevent invalid status transitions
+    if (session.status === 'cancelled' && status === 'completed') {
       res.status(400).json({
         success: false,
-        message: `Cannot change status of a session that is already '${session.status}'.`,
+        message: 'Cannot complete a session that has been cancelled.',
+      });
+      return;
+    }
+
+    if (session.status === 'completed' && status === 'completed') {
+      res.status(400).json({
+        success: false,
+        message: 'Session is already marked as completed.',
       });
       return;
     }
 
     const previousStatus = session.status;
-    session.status = status;
-    await session.save();
 
-    // If marked as completed, transfer / award credits & record transactions with strict idempotency
-    if (status === 'completed') {
-      // Check if rewards were already recorded for this session ID
-      const existingTx = await CreditTransaction.findOne({
-        referenceId: session._id.toString(),
-        type: 'earned',
-      });
+    // Prevent reactivating a cancelled session into a slot that now conflicts
+    if (previousStatus === 'cancelled' && (status === 'upcoming' || status === 'ongoing')) {
+      const utcBounds =
+        session.startUtc instanceof Date && session.endUtc instanceof Date
+          ? { startMs: session.startUtc.getTime(), endMs: session.endUtc.getTime() }
+          : toUtcSessionInterval(
+              session.date,
+              session.time,
+              session.durationMinutes || 60,
+              session.timezone ?? DEFAULT_TIMEZONE
+            );
 
-      if (!existingTx) {
-        // Award mentor 10 credits, +1 session, +15 reputation
-        await User.findByIdAndUpdate(session.mentor, {
-          $inc: { credits: 10, sessionsCompleted: 1, reputationScore: 15 },
+      if (utcBounds) {
+        await withParticipantLocks([mentorId, learnerId], async () => {
+          const conflict = await findParticipantConflict({
+            mentorId,
+            learnerId,
+            startMs: utcBounds.startMs,
+            endMs: utcBounds.endMs,
+            excludeSessionId: session._id.toString(),
+          });
+          if (conflict) {
+            throw new SessionConflictError(
+              'Cannot reactivate session: one or both participants now have an overlapping active session.',
+              conflict
+            );
+          }
+          session.status = status;
+          await session.save();
         });
-
-        // Record mentor transaction
-        await CreditTransaction.create({
-          user: session.mentor,
-          amount: 10,
-          type: 'earned',
-          description: `Taught skill '${session.skill}' session with learner`,
-          referenceId: session._id.toString(),
-        });
-
-        // Award learner +1 session, +5 reputation
-        await User.findByIdAndUpdate(session.learner, {
-          $inc: { sessionsCompleted: 1, reputationScore: 5 },
-        });
-
-        // Notify both parties of credit completion
-        await Notification.create({
-          user: session.mentor,
-          title: 'Session Completed (+10 Credits)',
-          message: `Your session on '${session.skill}' is completed! 10 credits and 15 reputation awarded.`,
-          type: 'credits_awarded',
-          link: '/credits',
-        });
+      } else {
+        session.status = status;
+        await session.save();
       }
+    } else {
+      session.status = status;
+      await session.save();
     }
 
-    // If cancelled, notify the other participant
-    if (status === 'cancelled') {
-      const otherUserId = isMentor ? session.learner : session.mentor;
-      await Notification.create({
-        user: otherUserId,
-        title: 'Session Cancelled',
-        message: `The session on '${session.topic}' scheduled for ${session.date} was cancelled by ${req.user?.name || 'partner'}.`,
-        type: 'session_scheduled',
-        link: '/my-sessions',
-      });
-    }
-
-    const populated = await Session.findById(session._id)
-      .populate('mentor', 'name avatar role location rating reputationScore')
-      .populate('learner', 'name avatar role location rating reputationScore');
-
-    res.status(200).json({ success: true, message: `Session status updated to ${status}!`, session: populated });
+    res.status(200).json({ success: true, message: `Session status updated to ${status}!`, session });
   } catch (error: any) {
+    if (error instanceof LedgerError) {
+      res.status(error.statusCode).json({
+        success: false,
+        code: error.code,
+        message: error.message,
+      });
+      return;
+    }
+    if (error instanceof SessionConflictError) {
+      res.status(409).json({
+        success: false,
+        code: error.code,
+        message: error.message,
+        conflict: error.conflict,
+      });
+      return;
+    }
     res.status(500).json({ success: false, message: error.message || 'Error updating session.' });
   }
 };

@@ -16,20 +16,22 @@ import { api } from '../../services/api';
 import { IReview, IUser } from '../../types';
 
 export const ReviewsPage: React.FC = () => {
-  const { user } = useAuth();
   const [searchParams] = useSearchParams();
+  const paramSessionId = searchParams.get('sessionId');
+  const paramPartnerId = searchParams.get('partnerId');
+  const paramRevieweeId = searchParams.get('revieweeId');
+  const paramPartnerName = searchParams.get('partnerName');
+  const paramSkill = searchParams.get('skill');
+
+  const { user } = useAuth();
   const { success: toastSuccess, error: toastError } = useToast();
 
   const [reviews, setReviews] = useState<IReview[]>([]);
   const [partners, setPartners] = useState<IUser[]>([]);
-  const [isModalOpen, setIsModalOpen] = useState(false);
-
-  const paramRevieweeId = searchParams.get('revieweeId');
-  const paramSessionId = searchParams.get('sessionId');
-  const paramSkill = searchParams.get('skill');
+  const [isModalOpen, setIsModalOpen] = useState(Boolean(paramSessionId || paramPartnerId || paramRevieweeId));
 
   // Review Form state
-  const [selectedRevieweeId, setSelectedRevieweeId] = useState(paramRevieweeId || '');
+  const [selectedRevieweeId, setSelectedRevieweeId] = useState(paramPartnerId || paramRevieweeId || '');
   const [rating, setRating] = useState(5);
   const [hoverRating, setHoverRating] = useState<number | null>(null);
   const [feedback, setFeedback] = useState('');
@@ -53,17 +55,28 @@ export const ReviewsPage: React.FC = () => {
 
     api.get('/users').then((res) => {
       if (res.data?.success) {
-        const others = (res.data.users || []).filter((u: IUser) => u._id !== user?._id);
+        let others = (res.data.users || []).filter((u: IUser) => u._id !== user?._id);
+        const selectedPartnerId = paramPartnerId || paramRevieweeId;
+        if (selectedPartnerId && !others.some((u: IUser) => u._id === selectedPartnerId)) {
+          others = [
+            {
+              _id: selectedPartnerId,
+              name: paramPartnerName || 'Session Partner',
+              role: 'user',
+            } as unknown as IUser,
+            ...others,
+          ];
+        }
         setPartners(others);
-        if (paramRevieweeId) {
-          setSelectedRevieweeId(paramRevieweeId);
+        if (selectedPartnerId) {
+          setSelectedRevieweeId(selectedPartnerId);
           setIsModalOpen(true);
         } else if (!selectedRevieweeId && others.length > 0) {
           setSelectedRevieweeId(others[0]._id);
         }
       }
     });
-  }, [user, paramRevieweeId]);
+  }, [user, paramPartnerId, paramRevieweeId]);
 
   const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,14 +89,14 @@ export const ReviewsPage: React.FC = () => {
         rating,
         feedback,
         skillSwapped,
-        ...(paramSessionId ? { sessionId: paramSessionId } : {}),
+        sessionId: paramSessionId || undefined,
       });
 
       if (res.data?.success) {
         setIsModalOpen(false);
         setFeedback('');
         fetchReviews();
-        toastSuccess('Review submitted and credits/reputation updated!');
+        toastSuccess('Review submitted! Reputation updated and +2 reviewer credits awarded.');
       }
     } catch (err: any) {
       toastError(err.message || 'Error submitting review');

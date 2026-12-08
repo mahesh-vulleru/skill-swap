@@ -1,180 +1,333 @@
-# SkillSwap REST API Endpoints Specification
+# SkillSwap REST API Specification
 
 Base URL: `http://localhost:5000/api`
 
-## Security & Headers
-All protected endpoints require the HTTP Authorization header:
+All protected endpoints require the HTTP `Authorization` header:
 ```http
 Authorization: Bearer <jwt_token>
 ```
 
----
-
-### 1. System Health
-- **`GET /health`**
-  - **Auth**: Public
-  - **Response**:
-    ```json
-    {
-      "success": true,
-      "message": "SkillSwap API is running",
-      "database": "connected"
-    }
-    ```
+Common error responses across all routes:
+- `400 Bad Request`: `{ "success": false, "message": "<validation error>" }`
+- `401 Unauthorized`: `{ "success": false, "message": "Authentication required. No token provided." }` or `Token has expired` / `Invalid authentication token`
+- `403 Forbidden`: `{ "success": false, "message": "Access forbidden: Requires one of [...] role." }`
+- `404 Not Found`: `{ "success": false, "message": "Cannot <METHOD> <PATH>" }` or resource not found
+- `409 Conflict`: `{ "success": false, "code": "...", "message": "<conflict error>" }` (e.g., overlapping sessions, duplicate reports, or duplicate idempotent credit ledger writes)
+- `500 Internal Server Error`: `{ "success": false, "message": "<error details>" }`
 
 ---
 
-### 2. Authentication (`/auth`)
-- **`POST /auth/register`**
-  - **Auth**: Public
-  - **Body**: `{ "name": "string", "email": "string", "password": "string", "role": "learner" | "mentor" | "learner_mentor" }`
-  - **Validation**: Email format, password >= 6 chars, name >= 2 chars. Admin role cannot be self-registered.
-  - **Response**: 201 Created + JWT token + Safe User Object (30 bonus credits awarded)
-- **`POST /auth/login`**
-  - **Auth**: Public
-  - **Body**: `{ "email": "string", "password": "string" }`
-  - **Response**: 200 OK + JWT token + Safe User Object
-- **`GET /auth/me`**
-  - **Auth**: Bearer Token required
-  - **Response**: Authenticated user record (password excluded)
+## 1. System Health
+
+### `GET /api/health`
+- **Auth:** Public
+- **Role:** Any
+- **Response (`200 OK` / `503 Service Unavailable`):**
+  ```json
+  {
+    "success": true,
+    "message": "SkillSwap API is running",
+    "database": "connected"
+  }
+  ```
 
 ---
 
-### 3. Users (`/users`)
-- **`GET /users`**
-  - **Auth**: Public
-  - **Query Params**: `?search=...&category=...&role=...`
-  - **Response**: List of active community members
-- **`GET /users/recommended`**
-  - **Auth**: Public / Optional Bearer Token
-  - **Response**: Top recommended partners by rating and reputation
-- **`PUT /users/profile`**
-  - **Auth**: Bearer Token required
-  - **Body**: `{ "name": "...", "bio": "...", "location": "...", "availability": "...", "skillsOffered": [...], "skillsWanted": [...] }`
-  - **Response**: Updated user profile
-- **`GET /users/:id`**
-  - **Auth**: Public
-  - **Response**: Public profile details
+## 2. Authentication (`/api/auth`)
+
+### `POST /api/auth/register`
+- **Auth:** Public
+- **Role:** Any (admin self-registration is rejected)
+- **Request Body:**
+  ```json
+  {
+    "name": "Jane Doe",
+    "email": "jane@example.com",
+    "password": "password123",
+    "role": "learner",
+    "skillsOffered": [],
+    "skillsWanted": []
+  }
+  ```
+  - `role` is optional (defaults to `"learner_mentor"`). Allowed values: `"learner"`, `"mentor"`, `"learner_mentor"`.
+  - Validation: `name` >= 2 chars, valid email regex, `password` >= 6 chars.
+- **Response (`201 Created`):**
+  ```json
+  {
+    "success": true,
+    "message": "Registration successful!",
+    "token": "<jwt>",
+    "user": { "_id": "...", "name": "Jane Doe", "email": "jane@example.com", "role": "learner", "credits": 30 }
+  }
+  ```
+- **Common Errors:** `400` (invalid input, duplicate email, or attempting `role: "admin"`).
+
+### `POST /api/auth/login`
+- **Auth:** Public
+- **Request Body:** `{ "email": "string", "password": "string" }`
+- **Response (`200 OK`):** `{ "success": true, "message": "Login successful!", "token": "<jwt>", "user": { ... } }`
+- **Common Errors:** `400` (missing fields), `401` (invalid credentials), `403` (deactivated account).
+
+### `GET /api/auth/me`
+- **Auth:** Bearer Token required
+- **Role:** Any authenticated user
+- **Response (`200 OK`):** `{ "success": true, "user": { ... } }` (password excluded).
 
 ---
 
-### 4. Skill Categories (`/categories`) & Skills (`/skills`)
-- **`GET /categories`**
-  - **Auth**: Public
-  - **Response**: All skill categories with icon, color, and skill counts
-- **`GET /skills`**
-  - **Auth**: Public
-  - **Query Params**: `?category=...&search=...&level=...`
-  - **Response**: Array of skills matching filters
-- **`GET /skills/categories`** (Alias)
-  - **Auth**: Public
-  - **Response**: Category list
-- **`GET /skills/:id`**
-  - **Auth**: Public
-  - **Response**: Single skill detail
+## 3. Users (`/api/users`)
+
+### `GET /api/users`
+- **Auth:** Public
+- **Query Params:** `?search=...&category=...&role=...`
+- **Response (`200 OK`):** `{ "success": true, "count": 4, "users": [ ... ] }` (active users, password excluded).
+
+### `GET /api/users/recommended`
+- **Auth:** Public
+- **Response (`200 OK`):** `{ "success": true, "users": [ ... ] }` (top active users sorted by rating/reputation).
+
+### `PUT /api/users/profile`
+- **Auth:** Bearer Token required
+- **Role:** Any authenticated user (updates own profile only)
+- **Request Body:** `{ "name"?, "bio"?, "avatar"?, "coverImage"?, "location"?, "availability"?, "skillsOffered"?, "skillsWanted"? }`
+- **Response (`200 OK`):** `{ "success": true, "message": "Profile updated successfully!", "user": { ... } }`
+
+### `GET /api/users/:id`
+- **Auth:** Public
+- **Response (`200 OK`):** `{ "success": true, "user": { ... } }`
+- **Common Errors:** `404` (user not found).
 
 ---
 
-### 5. Skill Matching Engine (`/matches`)
-- **`GET /matches`**
-  - **Auth**: Public / Optional Bearer Token
-  - **Response**: List of matches scored by reciprocal algorithm (Best Match, Nearby, Same Interests)
+## 4. Skills & Categories (`/api/skills`, `/api/categories`)
+
+### `GET /api/categories` (and alias `GET /api/skills/categories`)
+- **Auth:** Public
+- **Response (`200 OK`):** `{ "success": true, "count": 6, "categories": [ ... ] }`
+
+### `GET /api/skills`
+- **Auth:** Public
+- **Query Params:** `?category=...&search=...&level=...`
+- **Response (`200 OK`):** `{ "success": true, "count": 6, "skills": [ ... ] }`
+
+### `GET /api/skills/:id`
+- **Auth:** Public
+- **Response (`200 OK`):** `{ "success": true, "skill": { ... } }`
+- **Common Errors:** `404` (skill not found).
 
 ---
 
-### 6. Exchange Requests (`/exchanges`)
-- **`GET /exchanges`**
-  - **Auth**: Bearer Token required
-  - **Response**: All incoming and outgoing exchange proposals for the logged-in user
-- **`POST /exchanges`**
-  - **Auth**: Bearer Token required
-  - **Body**: `{ "receiverId": "...", "skillOffered": "...", "skillWanted": "...", "message": "..." }`
-  - **Response**: 201 Created exchange request
-- **`PUT /exchanges/:id/status`**
-  - **Auth**: Bearer Token required
-  - **Body**: `{ "status": "accepted" | "rejected" | "completed" | "cancelled" }`
-  - **Response**: Updated exchange status
+## 5. Matching (`/api/matches`)
+
+### `GET /api/matches`
+- **Auth:** Public / Optional Bearer Token (`optionalAuthenticate` middleware extracts `req.user` when a valid active Bearer token is provided; missing, expired, or invalid tokens do not block public callers).
+- **Scoring:** Computes deterministic weighted compatibility (`50%` reciprocal skill fit, `25%` category relevance, `15%` reputation, `10%` timezone-aware availability overlap) when authenticated.
+- **Response (`200 OK`):** `{ "success": true, "count": 3, "matches": [ { "user": {...}, "matchPercentage": 95, "matchedOfferSkill": "...", "matchedWantedSkill": "...", "matchType": "Best Match" | "Nearby" | "Same Interests", "scoreBreakdown": { "reciprocal": 50, "category": 25, "reputation": 10, "availability": 10 } } ] }`
 
 ---
 
-### 7. Sessions (`/sessions`)
-- **`GET /sessions`**
-  - **Auth**: Bearer Token required
-  - **Query Params**: `?status=upcoming | ongoing | completed | cancelled`
-  - **Response**: User's booked sessions
-- **`POST /sessions`**
-  - **Auth**: Bearer Token required
-  - **Body**: `{ "partnerId": "...", "skill": "...", "topic": "...", "date": "YYYY-MM-DD", "time": "HH:MM", "durationMinutes": 60, "mode": "Google Meet", "notes": "..." }`
-  - **Response**: 201 Created session with generated Google Meet room
-- **`PUT /sessions/:id/status`**
-  - **Auth**: Bearer Token required
-  - **Body**: `{ "status": "completed" | "cancelled" }`
-  - **Note**: Marking a session as completed automatically awards +10 credits to mentor and logs credit ledger transaction.
+## 6. Exchange Requests (`/api/exchanges`)
+
+All `/api/exchanges` routes require Bearer Token authentication.
+
+### `GET /api/exchanges`
+- **Auth:** Bearer Token required
+- **Response (`200 OK`):** `{ "success": true, "count": 2, "exchanges": [ ... ] }` (exchanges where authenticated user is `sender` or `receiver`).
+
+### `POST /api/exchanges`
+- **Auth:** Bearer Token required
+- **Request Body:** `{ "receiverId": "string", "skillOffered": "string", "skillWanted": "string", "message"?: "string" }`
+- **Guardrails:** Rejects self-exchanges (`400`) and duplicate pending proposals for the same receiver and skill (`400`).
+- **Response (`201 Created`):** `{ "success": true, "message": "Exchange request sent successfully!", "exchange": { ... } }`
+
+### `PUT /api/exchanges/:id/status`
+- **Auth:** Bearer Token required
+- **Request Body:** `{ "status": "accepted" | "rejected" | "completed" | "cancelled" }`
+- **Guardrails:** Only the `receiver` can set `accepted` or `rejected` (`403` otherwise). Only `sender` or `receiver` can update/cancel (`403` otherwise). Finalized (`completed`/`cancelled`) exchanges cannot be modified (`400`).
+- **Response (`200 OK`):** `{ "success": true, "message": "Exchange status updated to <status>!", "exchange": { ... } }`
 
 ---
 
-### 8. Real-Time Chat & Messages (`/messages`)
-- **`GET /messages/conversations`**
-  - **Auth**: Bearer Token required
-  - **Response**: Active conversation partners, last message, unread count
-- **`GET /messages/:userId`**
-  - **Auth**: Bearer Token required
-  - **Response**: Chronological message history with partner
-- **`POST /messages`**
-  - **Auth**: Bearer Token required
-  - **Body**: `{ "receiverId": "...", "content": "..." }`
-  - **Response**: 201 Message created & broadcasted via Socket.IO
+## 7. Sessions (`/api/sessions`)
+
+All `/api/sessions` routes require Bearer Token authentication.
+
+### `GET /api/sessions`
+- **Auth:** Bearer Token required
+- **Query Params:** `?status=upcoming|ongoing|completed|cancelled|all`
+- **Role Isolation:**
+  - `mentor`: returns only sessions where `mentor === req.user._id`.
+  - `learner`: returns only sessions where `learner === req.user._id`.
+  - `admin`: returns all sessions.
+  - `learner_mentor`: returns sessions where user is either `mentor` or `learner`.
+- **Response (`200 OK`):** `{ "success": true, "count": 2, "sessions": [ ... ] }`
+
+### `POST /api/sessions`
+- **Auth:** Bearer Token required
+- **Request Body:** `{ "partnerId": "string", "skill": "string", "topic": "string", "date": "YYYY-MM-DD", "time": "HH:MM", "durationMinutes"?: 60, "timezone"?: "UTC", "enforceAvailability"?: boolean, "mode"?: "Google Meet" | "Zoom" | "SkillSwap Live Video", "notes"?: "string", "exchangeId"?: "string" }`
+- **Guardrails:**
+  - Cannot schedule a session with yourself (`400`).
+  - Validates `date`, `time`, `durationMinutes` (`1..480`), and optional `enforceAvailability` (`400`).
+  - Concurrency-safe booking (`bookSessionAtomically`) blocks overlapping `upcoming`/`ongoing` UTC intervals for **both** mentor and learner across all `exchangeId`s.
+- **Conflict Response (`409 Conflict`):** `{ "success": false, "code": "SESSION_CONFLICT", "message": "...", "conflict": { "conflictingSessionId": "...", "conflictingParticipants": ["mentor" | "learner"], "requestedWindowUtc": { "start": "...", "end": "..." }, "existingWindowUtc": { "start": "...", "end": "..." } } }`
+- **Response (`201 Created`):** `{ "success": true, "message": "Session scheduled successfully!", "session": { ... }, "availabilityCheck": { ... } }`
+
+### `PUT /api/sessions/:id/status`
+- **Auth:** Bearer Token required
+- **Request Body:** `{ "status": "upcoming" | "ongoing" | "completed" | "cancelled" }`
+- **Guardrails:** Only participants (`mentor` or `learner`) or `admin` can update (`403`). Cannot complete a `cancelled` session (`400`) or re-complete an already `completed` session (`400`). Reactivating a `cancelled` session into `upcoming`/`ongoing` re-validates participant conflicts (`409 Conflict`).
+- **Side Effects on `completed`:** Runs atomically and idempotently (`completeSessionAtomically`): awards `+10` credits (configurable via `PlatformSettings`) and `+15` reputation to `mentor`, `+5` reputation to `learner`, creates a `CreditTransaction` (`referenceId: sessionId`, `idempotencyKey`), and sends notifications (`409 Conflict` if duplicate ledger entry exists).
+- **Response (`200 OK`):** `{ "success": true, "message": "Session status updated to <status>!", "session": { ... } }`
 
 ---
 
-### 9. Reviews & Reputation (`/reviews`)
-- **`GET /reviews/user/:userId`**
-  - **Auth**: Public
-  - **Response**: Reviews and 5-star ratings received by user
-- **`POST /reviews`**
-  - **Auth**: Bearer Token required
-  - **Body**: `{ "revieweeId": "...", "rating": 5, "feedback": "...", "skillSwapped": "..." }`
-  - **Response**: 201 Review recorded, recalculates recipient average rating and reputation score
+## 8. Messaging (`/api/messages`)
+
+All `/api/messages` routes require Bearer Token authentication.
+
+### `GET /api/messages/conversations`
+- **Auth:** Bearer Token required
+- **Response (`200 OK`):** `{ "success": true, "conversations": [ { "partner": {...}, "lastMessage": "...", "timestamp": "...", "unreadCount": 0, "online": true } ] }`
+
+### `GET /api/messages/:userId`
+- **Auth:** Bearer Token required
+- **Response (`200 OK`):** `{ "success": true, "messages": [ ... ] }` (chronological messages between `req.user._id` and `:userId`).
+
+### `POST /api/messages`
+- **Auth:** Bearer Token required
+- **Request Body:** `{ "receiverId": "string", "content": "string", "attachmentUrl"?: "string" }`
+- **Guardrails:** Cannot send messages to yourself (`400`).
+- **Response (`201 Created`):** `{ "success": true, "message": { ... } }`
 
 ---
 
-### 10. Credits & Rewards Economy (`/credits`)
-- **`GET /credits/balance`**
-  - **Auth**: Bearer Token required
-  - **Response**: Balance, total earned, total spent, transaction ledger
-- **`POST /credits/redeem`**
-  - **Auth**: Bearer Token required
-  - **Body**: `{ "perkName": "Verified Mentor Badge", "cost": 20 }`
-  - **Response**: Deducts credits and unlocks platform badge/perk
+## 9. Reviews (`/api/reviews`)
+
+### `GET /api/reviews/user/:userId`
+- **Auth:** Public
+- **Response (`200 OK`):** `{ "success": true, "count": 2, "reviews": [ ... ] }`
+
+### `POST /api/reviews`
+- **Auth:** Bearer Token required
+- **Request Body:** `{ "revieweeId": "string", "rating": 1..5, "feedback": "string", "skillSwapped": "string", "sessionId"?: "string" }`
+- **Guardrails:** Cannot review yourself (`400`). Prevents duplicate review for the same `sessionId` by the same reviewer (`400`).
+- **Side Effects:** Recalculates reviewee average `rating` and `reviewCount`, awards `+2` bonus credits to the reviewer (`CreditTransaction` with `type: "bonus"`), and sends a `review_received` notification.
+- **Response (`201 Created`):** `{ "success": true, "message": "Review submitted! You earned +2 bonus credits.", "review": { ... } }`
 
 ---
 
-### 11. Notifications (`/notifications`)
-- **`GET /notifications`**
-  - **Auth**: Bearer Token required
-  - **Response**: User notifications list and unread count
-- **`PUT /notifications/:id/read`**
-  - **Auth**: Bearer Token required
-  - **Note**: Pass `all` as id to mark all notifications as read
+## 10. Credits (`/api/credits`)
+
+All `/api/credits` routes require Bearer Token authentication.
+
+### `GET /api/credits/balance`
+- **Auth:** Bearer Token required
+- **Response (`200 OK`):**
+  ```json
+  {
+    "success": true,
+    "balance": 85,
+    "reputationScore": 240,
+    "badges": ["Top Mentor"],
+    "totalEarned": 100,
+    "totalSpent": 15,
+    "transactions": [ ... ]
+  }
+  ```
+
+### `POST /api/credits/redeem`
+- **Auth:** Bearer Token required
+- **Headers (Optional):** `Idempotency-Key: <string>`
+- **Request Body:** `{ "perkName": "string", "cost": number, "referenceId"?: "string", "idempotencyKey"?: "string" }`
+- **Guardrails:** Validates non-empty `perkName` and positive `cost` (`400`). Performs atomic conditional debit (`credits >= cost`, `400` if insufficient) and rolls back on ledger error (`409` on duplicate `idempotencyKey`).
+- **Response (`200 OK`):** `{ "success": true, "message": "Successfully redeemed '<perkName>'!", "credits": 70, "badges": [ ... ] }`
 
 ---
 
-### 12. Administration (`/admin`)
-- **`GET /admin/users`**
-  - **Auth**: Bearer Token required + **Role: `admin`**
-  - **Query Params**: `?search=...&role=...&status=...`
-  - **Response**: 200 OK with full user list for governance
-- **`PUT /admin/users/:id`**
-  - **Auth**: Bearer Token required + **Role: `admin`**
-  - **Body**: `{ "role": "...", "credits": 50, "status": "active" | "inactive" }`
-  - **Response**: Updated user administrative record
-- **`DELETE /admin/users/:id`**
-  - **Auth**: Bearer Token required + **Role: `admin`**
-  - **Response**: 200 OK deletion confirmation
+## 11. Notifications (`/api/notifications`)
+
+All `/api/notifications` routes require Bearer Token authentication.
+
+### `GET /api/notifications`
+- **Auth:** Bearer Token required
+- **Response (`200 OK`):** `{ "success": true, "unreadCount": 2, "notifications": [ ... ] }` (latest 20).
+
+### `PUT /api/notifications/:id/read`
+- **Auth:** Bearer Token required
+- **Response (`200 OK`):** `{ "success": true, "notification": { ... } }`
 
 ---
 
-### 13. Platform Analytics (`/analytics`)
-- **`GET /analytics/platform`**
-  - **Auth**: Bearer Token required
-  - **Response**: Platform KPIs (user growth, monthly exchange trends, category distribution, top skills)
+## 12. Analytics (`/api/analytics`)
+
+All `/api/analytics` routes require Bearer Token authentication and enforce strict role checks.
+
+### `GET /api/analytics/platform`
+- **Auth:** Bearer Token required
+- **Required Role:** `admin` (`403` for all other roles)
+- **Response (`200 OK`):** `{ "success": true, "stats": { totalUsers, activeUsers, totalExchanges, completedExchanges, totalSessions, activeSessions, completedSessions, totalSkills, avgRating }, "monthlyActivity": [...], "categoryDistribution": [...], "topSkills": [...] }`
+
+### `GET /api/analytics/mentor`
+- **Auth:** Bearer Token required
+- **Required Role:** `mentor` (`403` for `learner`, `learner_mentor`, `admin`)
+- **Response (`200 OK`):** `{ "success": true, "stats": { studentsMentored, totalTeachingHours, creditsEarned, mentorRating, reputationScore, completedSessions, upcomingSessions, pendingRequests } }`
+
+### `GET /api/analytics/learner`
+- **Auth:** Bearer Token required
+- **Required Role:** `learner`, `learner_mentor` (`403` for `mentor`, `admin`)
+- **Response (`200 OK`):** `{ "success": true, "stats": { activeMentors, totalLearningHours, creditsAvailable, skillsInProgress, completedSessions, upcomingSessions, pendingRequests } }`
+
+---
+
+## 13. Admin Governance (`/api/admin`)
+
+All `/api/admin` routes require Bearer Token authentication and `requireRole(['admin'])` (`403` for all non-admin roles).
+
+### `GET /api/admin/users`
+- **Auth:** Bearer Token (`admin` only)
+- **Query Params:** `?search=...&role=...&status=...`
+- **Response (`200 OK`):** `{ "success": true, "count": 4, "users": [ ... ] }`
+
+### `PUT /api/admin/users/:id`
+- **Auth:** Bearer Token (`admin` only)
+- **Request Body:** `{ "status"?: "active" | "inactive", "role"?: "learner" | "mentor" | "learner_mentor" | "admin", "credits"?: number }`
+- **Response (`200 OK`):** `{ "success": true, "message": "User updated successfully!", "user": { ... } }`
+- **Common Errors:** `404` (user not found).
+
+### `DELETE /api/admin/users/:id`
+- **Auth:** Bearer Token (`admin` only)
+- **Response (`200 OK`):** `{ "success": true, "message": "User deleted successfully." }`
+- **Common Errors:** `404` (user not found).
+
+### `GET /api/admin/reports` (and `GET /api/reports`)
+- **Auth:** Bearer Token (`admin` only)
+- **Query Params:** `?status=pending|under_review|resolved|dismissed|all&targetType=user|session|message|all&reason=...&search=...&page=1&limit=20`
+- **Response (`200 OK`):** `{ "success": true, "count": ..., "total": ..., "page": 1, "totalPages": 1, "countsByStatus": { pending, under_review, resolved, dismissed, total }, "reports": [ ... ] }`
+
+### `PUT /api/admin/reports/:id` / `PATCH /api/admin/reports/:id` (and `/api/reports/:id`)
+- **Auth:** Bearer Token (`admin` only)
+- **Request Body:** `{ "status"?: "under_review" | "resolved" | "dismissed", "resolutionNotes"?: "string" }`
+- **Guardrails:** Validates ObjectId (`400`), disallows modifying already `resolved`/`dismissed` reports (`400`), and requires non-empty `resolutionNotes` when resolving or dismissing (`400`).
+- **Response (`200 OK`):** `{ "success": true, "message": "Report updated to '<status>'.", "report": { ... } }`
+
+### `GET /api/admin/settings`
+- **Auth:** Bearer Token (`admin` only)
+- **Response (`200 OK`):** `{ "success": true, "settings": { welcomeCredits, sessionTeachingCredits, reviewBonusCredits, defaultMeetingMode, maintenanceMode, maintenanceMessage, updatedBy, updatedAt }, "runtimeInfo": { jwtExpiresIn, environment }, "constraints": { ... } }`
+
+### `PUT /api/admin/settings`
+- **Auth:** Bearer Token (`admin` only)
+- **Request Body:** `{ "welcomeCredits"?: number, "sessionTeachingCredits"?: number, "reviewBonusCredits"?: number, "defaultMeetingMode"?: "Google Meet" | "Zoom" | "SkillSwap Live Video", "maintenanceMode"?: boolean, "maintenanceMessage"?: "string" }`
+- **Guardrails:** Validates numeric bounds and requires `maintenanceMessage` (>= 5 chars) when `maintenanceMode` is `true` (`400`).
+- **Response (`200 OK`):** `{ "success": true, "message": "Platform settings updated successfully.", "settings": { ... }, "runtimeInfo": { ... }, "constraints": { ... } }`
+
+---
+
+## 14. User Reports (`/api/reports`)
+
+### `POST /api/reports`
+- **Auth:** Bearer Token required (any active user)
+- **Request Body:** `{ "targetType": "user" | "session" | "message", "targetId": "<ObjectId>", "reason": "harassment" | "spam" | "inappropriate_content" | "no_show" | "scam" | "safety_concern" | "other", "details"?: "string" }`
+- **Guardrails:** Blocks self-reports (`400`), restricts session/message reports to participants (`403`), requires `details` (>= 5 chars) for `"other"` (`400`), and prevents duplicate open reports (`409 Conflict`).
+- **Response (`201 Created`):** `{ "success": true, "message": "Report submitted successfully. Our moderation team will review it.", "report": { ... } }`
+
+> **Note on Remaining Planned Admin APIs:** Persistent `AuditLog` storage and `/api/admin/audit-logs` are **not yet merged** on this branch (the `/admin/audit-logs` page currently renders a Phase 4 preview UI).

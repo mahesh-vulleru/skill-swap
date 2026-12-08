@@ -1,120 +1,95 @@
 import { Request, Response } from 'express';
-import { User } from '../models/User';
 import { ExchangeRequest } from '../models/ExchangeRequest';
 import { Session } from '../models/Session';
-import { Skill } from '../models/Skill';
-import { SkillCategory } from '../models/SkillCategory';
-import { Review } from '../models/Review';
+import { CreditTransaction } from '../models/CreditTransaction';
+import { AuthRequest } from '../middleware/authMiddleware';
+import { fetchPlatformAnalytics } from '../services/analyticsService';
+import { User } from '../models/User';
 
 export const getPlatformAnalytics = async (req: Request, res: Response): Promise<void> => {
   try {
-    const [
-      totalUsers,
-      activeUsers,
-      totalExchanges,
-      completedExchanges,
-      totalSessions,
-      activeSessions,
-      completedSessions,
-      totalSkills,
-    ] = await Promise.all([
-      User.countDocuments(),
-      User.countDocuments({ status: 'active' }),
-      ExchangeRequest.countDocuments(),
-      ExchangeRequest.countDocuments({ status: 'completed' }),
-      Session.countDocuments(),
-      Session.countDocuments({ status: { $in: ['upcoming', 'ongoing'] } }),
-      Session.countDocuments({ status: 'completed' }),
-      Skill.countDocuments(),
+    const analytics = await fetchPlatformAnalytics();
+    const credits = await User.aggregate([
+      { $group: { _id: null, total: { $sum: '$credits' } } },
     ]);
 
-    // Real Credit Circulation from database
-    const creditAgg = await User.aggregate([
-      { $group: { _id: null, totalCredits: { $sum: '$credits' } } },
-    ]);
-    const totalCreditsCirculation = creditAgg.length > 0 ? creditAgg[0].totalCredits : 0;
+    res.status(200).json({
+      success: true,
+      ...analytics,
+      stats: {
+        ...analytics.stats,
+        totalCreditsCirculation: credits[0]?.total || 0,
+      },
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || 'Error fetching analytics.' });
+  }
+};
 
-    // Real Average Rating
-    const reviewAgg = await Review.aggregate([
-      { $group: { _id: null, avgRating: { $avg: '$rating' } } },
-    ]);
-    const avgRating = reviewAgg.length > 0 ? Number(reviewAgg[0].avgRating.toFixed(2)) : 5.0;
-
-    // Real Monthly Activity for the past 6 calendar months
-    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const now = new Date();
-    const monthlyActivity = [];
-
-    for (let i = 5; i >= 0; i--) {
-      const monthDate = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const startOfMonth = new Date(monthDate.getFullYear(), monthDate.getMonth(), 1);
-      const endOfMonth = new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0, 23, 59, 59, 999);
-      const monthLabel = monthNames[monthDate.getMonth()];
-
-      const [exchanges, sessions, newUsers] = await Promise.all([
-        ExchangeRequest.countDocuments({
-          createdAt: { $gte: startOfMonth, $lte: endOfMonth },
-        }),
-        Session.countDocuments({
-          createdAt: { $gte: startOfMonth, $lte: endOfMonth },
-        }),
-        User.countDocuments({
-          createdAt: { $gte: startOfMonth, $lte: endOfMonth },
-        }),
-      ]);
-
-      monthlyActivity.push({
-        month: monthLabel,
-        exchanges,
-        sessions,
-        newUsers,
-      });
+export const getMentorAnalytics = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const userId = req.user?._id;
+    if (!userId) {
+      res.status(401).json({ success: false, message: 'Authentication required.' });
+      return;
     }
 
-    // Real Category Distribution from Skills catalog
-    const categoryCounts = await Skill.aggregate([
-      { $group: { _id: '$category', count: { $sum: 1 } } },
-    ]);
-    const categoryCountMap = new Map<string, number>();
-    categoryCounts.forEach((c) => {
-      if (c._id) categoryCountMap.set(String(c._id).toLowerCase(), c.count);
-    });
+    const completedSessions = await Session.find({ mentor: userId, status: 'completed' });
+    const teachingHours = completedSessions.reduce((acc, s) => acc + (s.durationMinutes || 60), 0) / 60;
+    const uniqueLearners = new Set(completedSessions.map((s) => s.learner.toString()));
 
-    const categories = await SkillCategory.find();
-    const sumSkills = totalSkills > 0 ? totalSkills : 1;
+    const earnedTransactions = await CreditTransaction.find({ user: userId, type: 'earned' });
+    const creditsEarned = earnedTransactions.reduce((acc, t) => acc + t.amount, 0);
 
-    const categoryDistribution = categories.map((cat) => {
-      const skillCount = categoryCountMap.get(cat.name.toLowerCase()) || cat.skillCount || 0;
-      const share = Math.round((skillCount / sumSkills) * 100);
-      return {
-        name: cat.name,
-        skills: skillCount,
-        share,
-      };
-    });
-
-    // Top Skills by Learner Count
-    const topSkills = await Skill.find().sort({ learnerCount: -1 }).limit(6);
+    const pendingRequests = await ExchangeRequest.countDocuments({ receiver: userId, status: 'pending' });
+    const upcomingSessionsCount = await Session.countDocuments({ mentor: userId, status: 'upcoming' });
 
     res.status(200).json({
       success: true,
       stats: {
-        totalUsers,
-        activeUsers,
-        totalExchanges,
-        completedExchanges,
-        totalSessions,
-        activeSessions,
-        completedSessions,
-        totalSkills,
-        avgRating,
-        totalCreditsCirculation,
+        studentsMentored: uniqueLearners.size,
+        totalTeachingHours: Math.round(teachingHours * 10) / 10,
+        creditsEarned,
+        mentorRating: req.user?.rating || 4.9,
+        reputationScore: req.user?.reputationScore || 100,
+        completedSessions: completedSessions.length,
+        upcomingSessions: upcomingSessionsCount,
+        pendingRequests,
       },
-      monthlyActivity,
-      categoryDistribution,
-      topSkills,
     });
   } catch (error: any) {
-    res.status(500).json({ success: false, message: error.message || 'Error fetching analytics.' });
+    res.status(500).json({ success: false, message: error.message || 'Error fetching mentor analytics.' });
+  }
+};
+
+export const getLearnerAnalytics = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const userId = req.user?._id;
+    if (!userId) {
+      res.status(401).json({ success: false, message: 'Authentication required.' });
+      return;
+    }
+
+    const completedSessions = await Session.find({ learner: userId, status: 'completed' });
+    const learningHours = completedSessions.reduce((acc, s) => acc + (s.durationMinutes || 60), 0) / 60;
+    const uniqueMentors = new Set(completedSessions.map((s) => s.mentor.toString()));
+
+    const pendingRequests = await ExchangeRequest.countDocuments({ sender: userId, status: 'pending' });
+    const upcomingSessionsCount = await Session.countDocuments({ learner: userId, status: 'upcoming' });
+
+    res.status(200).json({
+      success: true,
+      stats: {
+        activeMentors: uniqueMentors.size,
+        totalLearningHours: Math.round(learningHours * 10) / 10,
+        creditsAvailable: req.user?.credits || 0,
+        skillsInProgress: req.user?.skillsWanted?.length || 0,
+        completedSessions: completedSessions.length,
+        upcomingSessions: upcomingSessionsCount,
+        pendingRequests,
+      },
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || 'Error fetching learner analytics.' });
   }
 };
