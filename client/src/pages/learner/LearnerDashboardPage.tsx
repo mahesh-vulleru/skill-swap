@@ -28,6 +28,7 @@ import { MatchedMentorsWidget } from './components/MatchedMentorsWidget';
 import { LearningProgressChart } from './components/LearningProgressChart';
 import { NextSessionCountdownCard } from './components/NextSessionCountdownCard';
 import { QuickActionsCard } from './components/QuickActionsCard';
+import { LearnerNotificationsCard } from './components/LearnerNotificationsCard';
 
 export const LearnerDashboardPage: React.FC = () => {
   const { user } = useAuth();
@@ -346,6 +347,9 @@ export const LearnerDashboardPage: React.FC = () => {
             <QuickActionsCard />
           </div>
         </div>
+
+        {/* Notifications & Activity Panel */}
+        <LearnerNotificationsCard />
       </div>
     </div>
   );
