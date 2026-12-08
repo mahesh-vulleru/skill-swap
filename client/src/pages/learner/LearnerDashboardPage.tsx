@@ -26,7 +26,7 @@ import { api } from '../../services/api';
 import { ISession, ISkill, ISkillCategory } from '../../types';
 import { MatchedMentorsWidget } from './components/MatchedMentorsWidget';
 import { LearningProgressChart } from './components/LearningProgressChart';
-import { NextSessionCountdownCard } from './components/NextSessionCountdownCard';
+import { NextSessionCountdown } from './components/NextSessionCountdown';
 import { LearnerExchangesCard } from './components/LearnerExchangesCard';
 import { QuickActionsCard } from './components/QuickActionsCard';
 import { LearnerNotificationsCard } from './components/LearnerNotificationsCard';
@@ -398,7 +398,7 @@ export const LearnerDashboardPage: React.FC = () => {
 
           {/* Right Col: Next Session Countdown & Upcoming Study Sessions */}
           <div className="space-y-6">
-            <NextSessionCountdownCard />
+            <NextSessionCountdown />
 
             <Card>
               <div className="flex items-center justify-between pb-3 border-b border-stone-100">
