@@ -299,6 +299,18 @@ All `/api/admin` routes require Bearer Token authentication and `requireRole(['a
 - **Response (`200 OK`):** `{ "success": true, "message": "User deleted successfully." }`
 - **Common Errors:** `404` (user not found).
 
+### `GET /api/admin/moderation`
+- **Auth:** Bearer Token (`admin` only)
+- **Query Params:** `?status=pending|resolved|dismissed|all`
+- **Response (`200 OK`):** `{ "success": true, "count": ..., "reports": [ ... ] }` (sorted descending by `createdAt`, with populated `reporter` and `reportedUser` details).
+
+### `PUT /api/admin/moderation/:id`
+- **Auth:** Bearer Token (`admin` only)
+- **Request Body:** `{ "status"?: "pending" | "resolved" | "dismissed", "resolutionNotes"?: "string" }`
+- **Guardrails:** Validates ObjectId (`400`), validates `status` enum and `resolutionNotes` type (`400`), and requires at least one field (`400`).
+- **Response (`200 OK`):** `{ "success": true, "message": "Moderation report updated successfully.", "report": { ... } }`
+- **Common Errors:** `404` (moderation report not found).
+
 ### `GET /api/admin/reports` (and `GET /api/reports`)
 - **Auth:** Bearer Token (`admin` only)
 - **Query Params:** `?status=pending|under_review|resolved|dismissed|all&targetType=user|session|message|all&reason=...&search=...&page=1&limit=20`
@@ -320,6 +332,11 @@ All `/api/admin` routes require Bearer Token authentication and `requireRole(['a
 - **Guardrails:** Validates numeric bounds and requires `maintenanceMessage` (>= 5 chars) when `maintenanceMode` is `true` (`400`).
 - **Response (`200 OK`):** `{ "success": true, "message": "Platform settings updated successfully.", "settings": { ... }, "runtimeInfo": { ... }, "constraints": { ... } }`
 
+### `GET /api/admin/audit-logs`
+- **Auth:** Bearer Token (`admin` only)
+- **Query Params:** `?page=1&limit=20&category=user_management|moderation|settings|security|system|all&action=...&search=...`
+- **Response (`200 OK`):** `{ "success": true, "logs": [ ... ], "total": ..., "page": 1, "limit": 20, "totalPages": 1 }` (sorted descending by `createdAt`, with populated `actor` name/email/role).
+
 ---
 
 ## 14. User Reports (`/api/reports`)
@@ -329,5 +346,3 @@ All `/api/admin` routes require Bearer Token authentication and `requireRole(['a
 - **Request Body:** `{ "targetType": "user" | "session" | "message", "targetId": "<ObjectId>", "reason": "harassment" | "spam" | "inappropriate_content" | "no_show" | "scam" | "safety_concern" | "other", "details"?: "string" }`
 - **Guardrails:** Blocks self-reports (`400`), restricts session/message reports to participants (`403`), requires `details` (>= 5 chars) for `"other"` (`400`), and prevents duplicate open reports (`409 Conflict`).
 - **Response (`201 Created`):** `{ "success": true, "message": "Report submitted successfully. Our moderation team will review it.", "report": { ... } }`
-
-> **Note on Remaining Planned Admin APIs:** Persistent `AuditLog` storage and `/api/admin/audit-logs` are **not yet merged** on this branch (the `/admin/audit-logs` page currently renders a Phase 4 preview UI).

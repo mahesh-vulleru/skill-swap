@@ -12,7 +12,7 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts';
-import { Header } from '../../components/layout/Header';
+import { AdminHeader } from '../../components/layout/AdminHeader';
 import { Card } from '../../components/common/Card';
 import { Badge } from '../../components/common/Badge';
 import { SkeletonStat } from '../../components/common/Skeleton';
@@ -37,7 +37,7 @@ export const PlatformAnalyticsPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-cream-100 flex flex-col">
-      <Header
+      <AdminHeader
         title="Platform Analytics & Performance"
         subtitle="Deep dive into knowledge swap retention, credit liquidity, and curriculum demand"
       />

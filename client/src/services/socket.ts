@@ -1,17 +1,18 @@
 import { io, Socket } from 'socket.io-client';
 
-const SOCKET_URL = import.meta.env?.VITE_SOCKET_URL || 'http://localhost:5000';
+const SOCKET_URL = import.meta.env?.VITE_SOCKET_URL || undefined;
 
 let socket: Socket | null = null;
 
 export const getSocket = (_userId?: string): Socket => {
   const token = localStorage.getItem('skillswap_token');
   if (!socket) {
-    socket = io(SOCKET_URL, {
+    const socketOptions = {
       autoConnect: false,
-      transports: ['websocket', 'polling'],
+      transports: ['websocket', 'polling'] as string[],
       auth: { token: token || '' },
-    });
+    };
+    socket = SOCKET_URL ? io(SOCKET_URL, socketOptions) : io(socketOptions);
 
     socket.on('connect', () => {
       console.log('[Socket] Connected to server with authenticated ID:', socket?.id);

@@ -2,10 +2,27 @@ import { Request, Response } from 'express';
 import { User, ISkillItem } from '../models/User';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { escapeRegex, isValidObjectId } from '../utils/security';
+import { isInMemoryMode } from '../config/db';
+import {
+  findMemoryUserById,
+  listMemoryUsers,
+  sanitizeMemoryUser,
+  updateMemoryUser,
+} from '../config/memoryStore';
 
 export const getUsers = async (req: Request, res: Response): Promise<void> => {
   try {
     const { search, category, role } = req.query;
+    if (isInMemoryMode()) {
+      const users = listMemoryUsers({
+        search: search ? String(search) : undefined,
+        category: category ? String(category) : undefined,
+        role: role ? String(role) : undefined,
+      });
+      res.status(200).json({ success: true, count: users.length, users });
+      return;
+    }
+
     const andClauses: any[] = [{ status: 'active' }];
 
     if (search && typeof search === 'string' && search.trim()) {
@@ -55,7 +72,16 @@ export const getUsers = async (req: Request, res: Response): Promise<void> => {
 
 export const getUserById = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { id } = req.params;
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : String(req.params.id || '');
+    if (isInMemoryMode()) {
+      const memUser = findMemoryUserById(id);
+      if (!memUser) {
+        res.status(404).json({ success: false, message: 'User not found.' });
+        return;
+      }
+      res.status(200).json({ success: true, user: sanitizeMemoryUser(memUser) });
+      return;
+    }
 
     if (!isValidObjectId(id)) {
       res.status(400).json({ success: false, message: 'Invalid user ID format.' });
@@ -136,6 +162,16 @@ export const updateProfile = async (req: AuthRequest, res: Response): Promise<vo
           description: s.description ? String(s.description).trim() : '',
         }));
       updates.skillsWanted = cleanWants;
+    }
+
+    if (isInMemoryMode()) {
+      const updated = updateMemoryUser(String(req.user._id), updates);
+      res.status(200).json({
+        success: true,
+        message: 'Profile updated successfully!',
+        user: updated ? sanitizeMemoryUser(updated) : null,
+      });
+      return;
     }
 
     const updatedUser = await User.findByIdAndUpdate(

@@ -27,6 +27,8 @@ export interface CategoryDistributionItem {
 
 export interface PlatformSummaryStats {
   totalUsers: number;
+  totalLearners: number;
+  totalMentors: number;
   activeUsers: number;
   totalExchanges: number;
   completedExchanges: number;
@@ -176,6 +178,8 @@ const defaultStore: PlatformAnalyticsStore = {
   getSummaryCounts: async () => {
     const [
       totalUsers,
+      totalLearners,
+      totalMentors,
       activeUsers,
       totalExchanges,
       completedExchanges,
@@ -186,6 +190,8 @@ const defaultStore: PlatformAnalyticsStore = {
       reviewAgg,
     ] = await Promise.all([
       User.countDocuments(),
+      User.countDocuments({ role: { $in: ['learner', 'learner_mentor'] } }),
+      User.countDocuments({ role: { $in: ['mentor', 'learner_mentor'] } }),
       User.countDocuments({ status: 'active' }),
       ExchangeRequest.countDocuments(),
       ExchangeRequest.countDocuments({ status: 'completed' }),
@@ -201,6 +207,8 @@ const defaultStore: PlatformAnalyticsStore = {
 
     return {
       totalUsers,
+      totalLearners,
+      totalMentors,
       activeUsers,
       totalExchanges,
       completedExchanges,
