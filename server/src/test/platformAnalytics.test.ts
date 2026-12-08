@@ -1,5 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
+import { PassThrough } from 'node:stream';
+import jwt from 'jsonwebtoken';
+import mongoose from 'mongoose';
+import { createApp } from '../app';
+import { config } from '../config/env';
 import {
   buildMonthlyActivityBuckets,
   computeCategoryDistribution,
@@ -19,6 +25,8 @@ test('empty DB returns 6 zero-filled monthly buckets, zero stats, and no NaN val
   const emptyStore: PlatformAnalyticsStore = {
     getSummaryCounts: async () => ({
       totalUsers: 0,
+      totalLearners: 0,
+      totalMentors: 0,
       activeUsers: 0,
       totalExchanges: 0,
       completedExchanges: 0,
@@ -203,7 +211,12 @@ test('getPlatformAnalytics controller preserves response shape with live aggrega
   const origSkillFind = Skill.find;
   const origSkillAggregate = Skill.aggregate;
 
-  (User as any).countDocuments = async (filter?: any) => (filter?.status === 'active' ? 3 : 4);
+  (User as any).countDocuments = async (filter?: any) => {
+    if (filter?.status === 'active') return 3;
+    if (Array.isArray(filter?.role?.$in) && filter.role.$in.includes('learner')) return 2;
+    if (Array.isArray(filter?.role?.$in) && filter.role.$in.includes('mentor')) return 2;
+    return 4;
+  };
   (ExchangeRequest as any).countDocuments = async (filter?: any) =>
     filter?.status === 'completed' ? 1 : 2;
   (Session as any).countDocuments = async (filter?: any) => (filter?.status === 'completed' ? 1 : 3);
@@ -282,6 +295,8 @@ test('getPlatformAnalytics controller preserves response shape with live aggrega
     assert.equal(res.body.success, true);
     assert.deepEqual(res.body.stats, {
       totalUsers: 4,
+      totalLearners: 2,
+      totalMentors: 2,
       activeUsers: 3,
       totalExchanges: 2,
       completedExchanges: 1,
@@ -290,7 +305,6 @@ test('getPlatformAnalytics controller preserves response shape with live aggrega
       completedSessions: 1,
       totalSkills: 2,
       avgRating: 4.75,
-      totalCreditsCirculation: 0,
     });
     assert.equal(res.body.monthlyActivity.length, 6);
     assert.equal(res.body.monthlyActivity[5].exchanges, 2);
@@ -325,5 +339,88 @@ test('getPlatformAnalytics controller preserves response shape with live aggrega
     SkillCategory.find = origSkillCategoryFind;
     Skill.find = origSkillFind;
     Skill.aggregate = origSkillAggregate;
+  }
+});
+
+test('GET /api/analytics/platform rejects unauthenticated and non-admin requests', async () => {
+  const app = createApp();
+  const learnerId = new mongoose.Types.ObjectId();
+  const learnerToken = jwt.sign({ id: learnerId.toString(), role: 'learner' }, config.jwtSecret, {
+    expiresIn: '1h',
+  });
+
+  const origUserFindById = User.findById;
+  User.findById = (() => ({
+    select: async () => ({
+      _id: learnerId,
+      name: 'Learner',
+      email: 'learner@test.com',
+      role: 'learner',
+      status: 'active',
+    }),
+  })) as any;
+
+  const invoke = (token?: string) =>
+    new Promise<{ status: number; data: any }>((resolve, reject) => {
+      const sock = new PassThrough() as any;
+      sock.remoteAddress = '127.0.0.1';
+      const req = new http.IncomingMessage(sock);
+      req.method = 'GET';
+      req.url = '/api/analytics/platform';
+      req.headers = { host: '127.0.0.1', ...(token ? { authorization: `Bearer ${token}` } : {}) };
+      const chunks: Buffer[] = [];
+      const res = new http.ServerResponse(req);
+      res.assignSocket(sock);
+      res.write = ((c: any) => {
+        if (c) chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c));
+        return true;
+      }) as any;
+      res.end = ((c: any) => {
+        if (c) chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c));
+        const raw = Buffer.concat(chunks).toString('utf8');
+        resolve({ status: res.statusCode, data: raw ? JSON.parse(raw) : {} });
+        return res;
+      }) as any;
+      (app as any).handle(req, res, (err: any) => err && reject(err));
+      req.push(null);
+    });
+
+  try {
+    const unauth = await invoke();
+    assert.equal(unauth.status, 401);
+
+    const forbidden = await invoke(learnerToken);
+    assert.equal(forbidden.status, 403);
+    assert.equal(forbidden.data.code, 'FORBIDDEN_ROLE');
+  } finally {
+    User.findById = origUserFindById;
+  }
+});
+
+test('getPlatformAnalytics returns HTTP 500 when database aggregation fails', async () => {
+  const origUserCount = User.countDocuments;
+  (User as any).countDocuments = async () => {
+    throw new Error('DB connection failure');
+  };
+
+  const res: any = {
+    statusCode: 200,
+    body: null,
+    status(code: number) {
+      this.statusCode = code;
+      return this;
+    },
+    json(payload: any) {
+      this.body = payload;
+      return this;
+    },
+  };
+
+  try {
+    await getPlatformAnalytics({} as any, res);
+    assert.equal(res.statusCode, 500);
+    assert.equal(res.body.success, false);
+  } finally {
+    User.countDocuments = origUserCount;
   }
 });

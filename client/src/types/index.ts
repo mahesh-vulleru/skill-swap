@@ -139,6 +139,8 @@ export interface INotification {
 export interface IAnalyticsData {
   stats: {
     totalUsers: number;
+    totalLearners?: number;
+    totalMentors?: number;
     activeUsers: number;
     totalExchanges: number;
     completedExchanges: number;
@@ -149,6 +151,7 @@ export interface IAnalyticsData {
     avgRating: number;
     totalCreditsCirculation?: number;
   };
+  totalCreditsInCirculation?: number;
   monthlyActivity: Array<{ month: string; exchanges: number; sessions: number; newUsers: number }>;
   categoryDistribution: Array<{ name: string; skills: number; share: number }>;
   topSkills: ISkill[];

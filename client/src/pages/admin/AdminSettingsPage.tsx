@@ -11,7 +11,7 @@ import {
   Wrench,
   Lock,
 } from 'lucide-react';
-import { Header } from '../../components/layout/Header';
+import { AdminHeader } from '../../components/layout/AdminHeader';
 import { Card } from '../../components/common/Card';
 import { Badge } from '../../components/common/Badge';
 import { Breadcrumbs } from '../../components/common/Breadcrumbs';
@@ -148,7 +148,7 @@ export const AdminSettingsPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-cream-100 flex flex-col font-sans">
-      <Header
+      <AdminHeader
         title="Platform Configuration & Settings"
         subtitle="Manage database-backed credit rules, session defaults, and maintenance mode"
       />

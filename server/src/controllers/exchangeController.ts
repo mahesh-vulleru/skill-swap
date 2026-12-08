@@ -4,12 +4,19 @@ import { User } from '../models/User';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { createAndEmitNotification } from '../services/notificationService';
 import { isValidObjectId } from '../utils/security';
+import { isInMemoryMode } from '../config/db';
+import { listMemoryExchanges } from '../config/memoryStore';
 
 export const getExchanges = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const userId = req.user?._id;
     if (!userId) {
       res.status(401).json({ success: false, message: 'Authentication required.' });
+      return;
+    }
+    if (isInMemoryMode()) {
+      const exchanges = listMemoryExchanges(String(userId));
+      res.status(200).json({ success: true, count: exchanges.length, exchanges });
       return;
     }
     const filter = { $or: [{ sender: userId }, { receiver: userId }] };
