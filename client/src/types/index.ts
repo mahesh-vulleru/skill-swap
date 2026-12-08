@@ -139,6 +139,8 @@ export interface INotification {
 export interface IAnalyticsData {
   stats: {
     totalUsers: number;
+    totalLearners?: number;
+    totalMentors?: number;
     activeUsers: number;
     totalExchanges: number;
     completedExchanges: number;
