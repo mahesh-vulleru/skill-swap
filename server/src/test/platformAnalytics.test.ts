@@ -36,6 +36,11 @@ test('empty DB returns 6 zero-filled monthly buckets, zero stats, and no NaN val
       totalSkills: 0,
       avgRating: 0,
     }),
+    getDailyGrowthAggregations: async () => ({
+      userBuckets: [],
+      exchangeBuckets: [],
+      sessionBuckets: [],
+    }),
     getMonthlyAggregations: async () => ({
       exchangeBuckets: [],
       sessionBuckets: [],
@@ -289,7 +294,7 @@ test('getPlatformAnalytics controller preserves response shape with live aggrega
   };
 
   try {
-    await getPlatformAnalytics({} as any, res);
+    await getPlatformAnalytics({ query: {} } as any, res);
 
     assert.equal(res.statusCode, 200);
     assert.equal(res.body.success, true);
@@ -417,7 +422,7 @@ test('getPlatformAnalytics returns HTTP 500 when database aggregation fails', as
   };
 
   try {
-    await getPlatformAnalytics({} as any, res);
+    await getPlatformAnalytics({ query: {} } as any, res);
     assert.equal(res.statusCode, 500);
     assert.equal(res.body.success, false);
   } finally {

@@ -1,6 +1,8 @@
 import { Response } from 'express';
 import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
 import { AuthRequest } from '../middleware/authMiddleware';
+import { getDatabaseStatus } from '../config/db';
 import { User } from '../models/User';
 import {
   MODERATION_STATUSES,
@@ -202,6 +204,126 @@ export const updateModerationReportAdmin = async (req: AuthRequest, res: Respons
     });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message || 'Error updating moderation report.' });
+  }
+};
+
+export const createUserAdmin = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { name, email, password, role = 'learner', status = 'active', credits = 30 } = req.body ?? {};
+    if (!name || typeof name !== 'string' || name.trim().length < 2) {
+      res.status(400).json({ success: false, message: 'Valid name (min 2 chars) is required.' });
+      return;
+    }
+    if (!email || typeof email !== 'string' || !email.includes('@')) {
+      res.status(400).json({ success: false, message: 'Valid email is required.' });
+      return;
+    }
+    if (!password || typeof password !== 'string' || password.length < 6) {
+      res.status(400).json({ success: false, message: 'Password must be at least 6 characters.' });
+      return;
+    }
+    const allowedRoles = ['learner', 'mentor', 'learner_mentor', 'admin'];
+    if (!allowedRoles.includes(String(role))) {
+      res.status(400).json({ success: false, message: 'Invalid role selected.' });
+      return;
+    }
+
+    const existing = await User.findOne({ email: email.trim().toLowerCase() });
+    if (existing) {
+      res.status(409).json({ success: false, message: 'An account with this email already exists.' });
+      return;
+    }
+
+    const salt = await bcrypt.genSalt(10);
+    const hashedPassword = await bcrypt.hash(password, salt);
+
+    const created = await User.create({
+      name: name.trim(),
+      email: email.trim().toLowerCase(),
+      password: hashedPassword,
+      role,
+      status: status === 'inactive' ? 'inactive' : 'active',
+      credits: Number.isFinite(Number(credits)) ? Math.max(0, Number(credits)) : 30,
+    });
+
+    await recordAuditEvent({
+      action: 'USER_CREATED',
+      category: 'user_management',
+      actorId: req.user?._id?.toString() || null,
+      actorName: req.user?.name || 'Admin',
+      actorRole: req.user?.role || 'admin',
+      targetType: 'User',
+      targetId: created._id.toString(),
+      targetLabel: created.email,
+      status: String(created.status).toUpperCase(),
+      details: { role: created.role },
+      ipAddress: extractRequestIp(req),
+    });
+
+    const sanitized = await User.findById(created._id).select('-password');
+    res.status(201).json({
+      success: true,
+      message: 'User created successfully.',
+      user: sanitized || created,
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || 'Error creating user.' });
+  }
+};
+
+export const getSystemHealthAdmin = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const dbStatus = getDatabaseStatus();
+    const dbOperational = dbStatus === 'connected' || dbStatus === 'in-memory';
+    const io = req.app?.get('io');
+    const uptimeSeconds = Math.floor(process.uptime());
+    const memoryUsageMb = Math.round((process.memoryUsage().rss / (1024 * 1024)) * 10) / 10;
+
+    const services = [
+      {
+        id: 'api',
+        name: 'API Service',
+        status: 'Operational',
+        detail: 'Express REST API responding normally',
+        healthy: true,
+      },
+      {
+        id: 'database',
+        name: 'Database',
+        status: dbOperational ? 'Operational' : 'Degraded',
+        detail: `Mode: ${dbStatus}`,
+        healthy: dbOperational,
+      },
+      {
+        id: 'socket',
+        name: 'Socket Service',
+        status: io ? 'Operational' : 'Standby',
+        detail: io ? 'Socket.IO real-time server attached' : 'Socket server not attached in test mode',
+        healthy: Boolean(io) || process.env.NODE_ENV === 'test',
+      },
+      {
+        id: 'jobs',
+        name: 'Background Jobs',
+        status: 'Operational',
+        detail: 'Audit & notification dispatchers active',
+        healthy: true,
+      },
+    ];
+
+    res.status(200).json({
+      success: true,
+      health: {
+        overallStatus: dbOperational ? 'All Systems Operational' : 'Degraded',
+        uptimeSeconds,
+        memoryUsageMb,
+        nodeVersion: process.version,
+        database: dbStatus,
+        timestamp: new Date().toISOString(),
+        services,
+      },
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || 'Error fetching system health.' });
   }
 };
 

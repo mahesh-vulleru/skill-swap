@@ -659,7 +659,49 @@ export const getMemoryMentorAnalytics = (userId: string) => {
   };
 };
 
-export const getMemoryPlatformAnalytics = () => {
+export const getMemoryPlatformAnalytics = (range: '7D' | '30D' | '90D' = '30D') => {
+  const days = range === '7D' ? 7 : range === '90D' ? 90 : 30;
+  const monthLabels = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const now = new Date();
+  const utcTodayStart = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0)
+  );
+  const windowStart = new Date(utcTodayStart.getTime() - (days - 1) * 24 * 60 * 60 * 1000);
+
+  const countByDay = <T extends { createdAt?: Date; date?: string }>(
+    items: T[],
+    predicate?: (item: T) => boolean
+  ) => {
+    const map = new Map<string, number>();
+    for (const item of items) {
+      if (predicate && !predicate(item)) continue;
+      const key = item.createdAt
+        ? new Date(item.createdAt).toISOString().slice(0, 10)
+        : item.date
+          ? String(item.date).slice(0, 10)
+          : '';
+      if (!key) continue;
+      map.set(key, (map.get(key) ?? 0) + 1);
+    }
+    return map;
+  };
+
+  const userDayMap = countByDay(users);
+  const exDayMap = countByDay(exchanges);
+  const sessDayMap = countByDay(sessions, (s) => s.status === 'completed');
+
+  const growthSeries = Array.from({ length: days }, (_, i) => {
+    const d = new Date(windowStart.getTime() + i * 24 * 60 * 60 * 1000);
+    const isoDate = d.toISOString().slice(0, 10);
+    return {
+      isoDate,
+      date: `${monthLabels[d.getUTCMonth()]} ${d.getUTCDate()}`,
+      newUsers: userDayMap.get(isoDate) ?? 0,
+      exchanges: exDayMap.get(isoDate) ?? 0,
+      completedSessions: sessDayMap.get(isoDate) ?? 0,
+    };
+  });
+
   const totalSkills = skills.length;
   const totalCatSkills = categories.reduce((sum, c) => sum + c.skillCount, 0) || 1;
   const ratedUsers = users.filter((u) => typeof u.rating === 'number' && u.rating > 0);
@@ -668,6 +710,8 @@ export const getMemoryPlatformAnalytics = () => {
       ? Number((ratedUsers.reduce((sum, u) => sum + u.rating, 0) / ratedUsers.length).toFixed(2))
       : 0;
   return {
+    selectedRange: range,
+    growthSeries,
     stats: {
       totalUsers: users.length,
       totalLearners: users.filter((u) => u.role === 'learner' || u.role === 'learner_mentor').length,

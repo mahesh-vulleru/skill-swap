@@ -16,6 +16,9 @@ export const DEFAULT_PLATFORM_SETTINGS = {
   sessionTeachingCredits: 10,
   reviewBonusCredits: 2,
   defaultMeetingMode: 'Google Meet' as MeetingMode,
+  allowRegistration: true,
+  allowExchanges: true,
+  enableRealtimeNotifications: true,
   maintenanceMode: false,
   maintenanceMessage:
     'SkillSwap is currently undergoing scheduled maintenance. Please check back shortly.',
@@ -27,6 +30,9 @@ export interface IPlatformSettings extends Document {
   sessionTeachingCredits: number;
   reviewBonusCredits: number;
   defaultMeetingMode: MeetingMode;
+  allowRegistration: boolean;
+  allowExchanges: boolean;
+  enableRealtimeNotifications: boolean;
   maintenanceMode: boolean;
   maintenanceMessage: string;
   updatedBy?: mongoose.Types.ObjectId;
@@ -68,6 +74,21 @@ const PlatformSettingsSchema = new Schema<IPlatformSettings>(
       enum: MEETING_MODES,
       required: true,
       default: DEFAULT_PLATFORM_SETTINGS.defaultMeetingMode,
+    },
+    allowRegistration: {
+      type: Boolean,
+      required: true,
+      default: DEFAULT_PLATFORM_SETTINGS.allowRegistration,
+    },
+    allowExchanges: {
+      type: Boolean,
+      required: true,
+      default: DEFAULT_PLATFORM_SETTINGS.allowExchanges,
+    },
+    enableRealtimeNotifications: {
+      type: Boolean,
+      required: true,
+      default: DEFAULT_PLATFORM_SETTINGS.enableRealtimeNotifications,
     },
     maintenanceMode: {
       type: Boolean,

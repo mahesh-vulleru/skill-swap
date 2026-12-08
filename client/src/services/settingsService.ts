@@ -19,6 +19,9 @@ export interface PlatformSettingsPayload {
   sessionTeachingCredits: number;
   reviewBonusCredits: number;
   defaultMeetingMode: MeetingMode;
+  allowRegistration?: boolean;
+  allowExchanges?: boolean;
+  enableRealtimeNotifications?: boolean;
   maintenanceMode: boolean;
   maintenanceMessage: string;
 }
