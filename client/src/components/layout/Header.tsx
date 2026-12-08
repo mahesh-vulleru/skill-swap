@@ -6,6 +6,7 @@ import { useSidebar } from '../../context/SidebarContext';
 import { api } from '../../services/api';
 import { getSocket } from '../../services/socket';
 import { INotification } from '../../types';
+import { mergeIncomingNotification } from '../../utils/notificationUtils';
 import { Avatar } from '../common/Avatar';
 
 interface HeaderProps {
@@ -58,7 +59,7 @@ export const Header: React.FC<HeaderProps> = ({ title, subtitle }) => {
       if (knownNotifIdsRef.current.has(incoming._id)) return;
 
       knownNotifIdsRef.current.add(incoming._id);
-      setNotifications((prev) => [incoming, ...prev].slice(0, 20));
+      setNotifications((prev) => mergeIncomingNotification(prev, incoming).next);
       if (!incoming.read) {
         setUnreadCount((prev) => prev + 1);
       }
