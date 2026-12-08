@@ -61,7 +61,7 @@ export const AdminAuditLogsPage: React.FC = () => {
       setTotal(response.total || 0);
       setTotalPages(response.totalPages || 1);
     } catch (err: any) {
-      setError(err?.response?.data?.message || 'Unable to load persistent audit logs.');
+      setError(err?.message || err?.response?.data?.message || 'Unable to load persistent audit logs.');
     } finally {
       setIsLoading(false);
     }
@@ -165,9 +165,20 @@ export const AdminAuditLogsPage: React.FC = () => {
           </div>
 
           {error && (
-            <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 flex-shrink-0" />
-              <span>{error}</span>
+            <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+                <span>{error}</span>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void loadLogs()}
+                disabled={isLoading}
+                className="text-xs flex-shrink-0"
+              >
+                Retry
+              </Button>
             </div>
           )}
 
@@ -190,6 +201,12 @@ export const AdminAuditLogsPage: React.FC = () => {
                       Loading audit log entries...
                     </td>
                   </tr>
+                ) : error && logs.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-10 text-center text-rose-700 font-sans">
+                      Failed to load audit log entries. Please retry above.
+                    </td>
+                  </tr>
                 ) : logs.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="py-10 text-center text-stone-400 font-sans">
@@ -197,26 +214,42 @@ export const AdminAuditLogsPage: React.FC = () => {
                     </td>
                   </tr>
                 ) : (
-                  logs.map((entry) => (
-                    <tr key={entry.id} className="hover:bg-stone-50/80">
-                      <td className="py-3 font-semibold text-stone-900">{entry.action}</td>
-                      <td className="py-3 text-stone-500">{entry.category}</td>
-                      <td className="py-3 text-stone-600">
-                        {entry.actorName} ({entry.actorRole})
-                      </td>
-                      <td className="py-3 text-purple-800 font-semibold">{entry.targetLabel}</td>
-                      <td className="py-3">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${getStatusBadgeClasses(entry.status)}`}
-                        >
-                          {entry.status}
-                        </span>
-                      </td>
-                      <td className="py-3 text-right text-stone-400">
-                        {new Date(entry.createdAt).toLocaleString()}
-                      </td>
-                    </tr>
-                  ))
+                  logs.map((entry) => {
+                    const actorName = entry.actor?.name || entry.actorName;
+                    const actorRole = entry.actor?.role || entry.actorRole;
+                    const targetMeta = [entry.targetType, entry.targetId].filter(Boolean).join(' #');
+
+                    return (
+                      <tr key={entry.id} className="hover:bg-stone-50/80">
+                        <td className="py-3 font-semibold text-stone-900">{entry.action}</td>
+                        <td className="py-3 text-stone-500">{entry.category}</td>
+                        <td className="py-3 text-stone-600">
+                          <div>
+                            {actorName} ({actorRole})
+                          </div>
+                          {entry.actor?.email && (
+                            <div className="text-[11px] text-stone-400">{entry.actor.email}</div>
+                          )}
+                        </td>
+                        <td className="py-3 text-purple-800 font-semibold">
+                          <div>{entry.targetLabel || targetMeta || '—'}</div>
+                          {targetMeta && entry.targetLabel && (
+                            <div className="text-[11px] font-normal text-stone-400">{targetMeta}</div>
+                          )}
+                        </td>
+                        <td className="py-3">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${getStatusBadgeClasses(entry.status)}`}
+                          >
+                            {entry.status}
+                          </span>
+                        </td>
+                        <td className="py-3 text-right text-stone-400">
+                          {new Date(entry.createdAt).toLocaleString()}
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
