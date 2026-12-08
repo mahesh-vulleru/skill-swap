@@ -50,8 +50,9 @@ CreditTransactionSchema.index(
   }
 );
 
+CreditTransactionSchema.index({ user: 1, createdAt: -1 });
+
 export const CreditTransaction = mongoose.model<ICreditTransaction>(
   'CreditTransaction',
   CreditTransactionSchema
 );
-

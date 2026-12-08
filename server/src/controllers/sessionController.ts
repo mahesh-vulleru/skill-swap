@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import { Session } from '../models/Session';
 import { User } from '../models/User';
+import { isValidObjectId } from '../utils/security';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { createAndEmitNotification } from '../services/notificationService';
 import { getEffectivePlatformSettings } from '../services/settingsService';
@@ -59,6 +60,10 @@ export const getSessions = async (req: AuthRequest, res: Response): Promise<void
 export const createSession = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const currentUserId = req.user?._id;
+    if (!currentUserId) {
+      res.status(401).json({ success: false, message: 'Authentication required.' });
+      return;
+    }
     const {
       partnerId,
       skill,
@@ -78,8 +83,25 @@ export const createSession = async (req: AuthRequest, res: Response): Promise<vo
       return;
     }
 
-    if (currentUserId && currentUserId.toString() === partnerId.toString()) {
+    if (!isValidObjectId(partnerId)) {
+      res.status(400).json({ success: false, message: 'Invalid partner ID format.' });
+      return;
+    }
+    if (currentUserId.toString() === partnerId.toString()) {
       res.status(400).json({ success: false, message: 'Cannot schedule a session with yourself.' });
+      return;
+    }
+
+    const cleanSkill = String(skill).trim();
+    const cleanTopic = String(topic).trim();
+    const cleanNotes = notes ? String(notes).trim() : '';
+    const cleanMode = String(mode || '').trim();
+    if (!cleanSkill || cleanSkill.length > 100 || !cleanTopic || cleanTopic.length > 200 || cleanNotes.length > 2000) {
+      res.status(400).json({ success: false, message: 'Skill, topic, or notes exceed the allowed length.' });
+      return;
+    }
+    if (exchangeId && !isValidObjectId(exchangeId)) {
+      res.status(400).json({ success: false, message: 'Invalid exchange ID format.' });
       return;
     }
 
@@ -102,9 +124,9 @@ export const createSession = async (req: AuthRequest, res: Response): Promise<vo
       return;
     }
 
-    const partner = await User.findById(partnerId).select('name availability timezone availabilitySlots');
-    if (!partner) {
-      res.status(404).json({ success: false, message: 'Partner user not found.' });
+    const partner = await User.findById(partnerId).select('name status availability timezone availabilitySlots');
+    if (!partner || partner.status === 'inactive') {
+      res.status(404).json({ success: false, message: 'Partner user not found or inactive.' });
       return;
     }
 
@@ -127,21 +149,30 @@ export const createSession = async (req: AuthRequest, res: Response): Promise<vo
     }
 
     const settings = await getEffectivePlatformSettings();
+    const meetingModes = ['Google Meet', 'Zoom', 'SkillSwap Live Video'] as const;
+    const defaultMeetingMode = meetingModes.includes(
+      settings.defaultMeetingMode as (typeof meetingModes)[number]
+    )
+      ? (settings.defaultMeetingMode as (typeof meetingModes)[number])
+      : 'Google Meet';
+    const selectedMode = meetingModes.includes(cleanMode as (typeof meetingModes)[number])
+      ? (cleanMode as (typeof meetingModes)[number])
+      : defaultMeetingMode;
 
     const session = await bookSessionAtomically({
       mentorId: String(currentUserId),
       learnerId: String(partnerId),
-      skill,
-      topic,
+      skill: cleanSkill,
+      topic: cleanTopic,
       date,
       time,
       durationMinutes: effectiveDuration,
       timezone: sessionTimezone,
       startMs: requestedUtc.startMs,
       endMs: requestedUtc.endMs,
-      mode: mode || settings.defaultMeetingMode,
+      mode: selectedMode,
       meetingLink: `https://meet.google.com/ss-${Math.random().toString(36).substring(2, 7)}`,
-      notes: notes || '',
+      notes: cleanNotes,
       exchangeId: exchangeId || undefined,
     });
 
@@ -185,6 +216,15 @@ export const updateSessionStatus = async (req: AuthRequest, res: Response): Prom
     const { status } = req.body;
     const currentUserId = req.user?._id?.toString() || '';
     const isAdmin = req.user?.role === 'admin';
+
+    if (!currentUserId) {
+      res.status(401).json({ success: false, message: 'Authentication required.' });
+      return;
+    }
+    if (!isValidObjectId(id)) {
+      res.status(400).json({ success: false, message: 'Invalid session ID format.' });
+      return;
+    }
 
     if (!['upcoming', 'ongoing', 'completed', 'cancelled'].includes(status)) {
       res.status(400).json({ success: false, message: 'Invalid status.' });

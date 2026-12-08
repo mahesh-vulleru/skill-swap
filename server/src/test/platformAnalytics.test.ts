@@ -36,6 +36,8 @@ test('empty DB returns 6 zero-filled monthly buckets, zero stats, and no NaN val
     getCategoryData: async () => ({
       categories: [],
       skillCounts: new Map(),
+      userCounts: new Map(),
+      sessionCounts: new Map(),
     }),
     getTopSkills: async () => [],
   };
@@ -62,6 +64,8 @@ test('empty DB returns 6 zero-filled monthly buckets, zero stats, and no NaN val
   const zeroActivityCategories = computeCategoryDistribution({
     categories: [{ name: 'Programming' }, { name: 'Design' }],
     skillCounts: new Map(),
+    userCounts: new Map(),
+    sessionCounts: new Map(),
   });
   assert.deepEqual(zeroActivityCategories, [
     { name: 'Programming', skills: 0, share: 0 },
@@ -113,12 +117,16 @@ test('category distribution handles single category with and without skills', ()
   const singleActive = computeCategoryDistribution({
     categories: [{ name: 'Programming' }],
     skillCounts: new Map([['Programming', 5]]),
+    userCounts: new Map(),
+    sessionCounts: new Map(),
   });
   assert.deepEqual(singleActive, [{ name: 'Programming', skills: 5, share: 100 }]);
 
   const singleZero = computeCategoryDistribution({
     categories: [{ name: 'Programming' }],
     skillCounts: new Map(),
+    userCounts: new Map(),
+    sessionCounts: new Map(),
   });
   assert.deepEqual(singleZero, [{ name: 'Programming', skills: 0, share: 0 }]);
   assert.equal(Number.isNaN(singleZero[0].share), false);
@@ -133,6 +141,8 @@ test('category distribution computes deterministic integer percentage shares fro
       ['Business', 1],
       ['Programming', 1],
     ]),
+    userCounts: new Map(),
+    sessionCounts: new Map(),
   });
 
   assert.equal(
@@ -159,6 +169,8 @@ test('category distribution computes deterministic integer percentage shares fro
       ['Design', 2],
       ['Data Science', 1],
     ]),
+    userCounts: new Map(),
+    sessionCounts: new Map(),
   };
 
   // Skill counts: Programming = 3, Design = 2, Data Science = 1, Language = 0 (total = 6 -> 50, 33, 17, 0)
@@ -270,8 +282,8 @@ test('getPlatformAnalytics controller preserves response shape with live aggrega
     assert.equal(res.body.monthlyActivity[5].sessions, 2);
     assert.equal(res.body.monthlyActivity[5].newUsers, 2);
     assert.deepEqual(res.body.categoryDistribution, [
-      { name: 'Programming', skills: 3, share: 75 },
-      { name: 'Design', skills: 1, share: 25 },
+      { name: 'Programming', skills: 3, share: 87 },
+      { name: 'Design', skills: 1, share: 13 },
     ]);
     assert.equal(res.body.topSkills.length, 1);
   } finally {

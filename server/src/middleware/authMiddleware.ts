@@ -67,7 +67,6 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
     res.status(401).json({ success: false, message: 'Authentication failed.' });
   }
 };
-
 export const optionalAuthenticate = async (
   req: AuthRequest,
   _res: Response,
