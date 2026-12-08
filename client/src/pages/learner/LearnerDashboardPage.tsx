@@ -23,7 +23,7 @@ import { EmptyState } from '../../components/common/EmptyState';
 import { Breadcrumbs } from '../../components/common/Breadcrumbs';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../services/api';
-import { ISession } from '../../types';
+import { ISession, ISkill, ISkillCategory } from '../../types';
 import { MatchedMentorsWidget } from './components/MatchedMentorsWidget';
 import { LearningProgressChart } from './components/LearningProgressChart';
 import { NextSessionCountdownCard } from './components/NextSessionCountdownCard';
@@ -34,6 +34,12 @@ export const LearnerDashboardPage: React.FC = () => {
   const navigate = useNavigate();
 
   const [learningSessions, setLearningSessions] = useState<ISession[]>([]);
+  const [discoverSkills, setDiscoverSkills] = useState<ISkill[]>([]);
+  const [skillCategories, setSkillCategories] = useState<ISkillCategory[]>([]);
+  const [skillSearch, setSkillSearch] = useState('');
+  const [selectedSkillCategory, setSelectedSkillCategory] = useState('All');
+  const [skillsLoading, setSkillsLoading] = useState(false);
+  const [skillsError, setSkillsError] = useState<string | null>(null);
   const [sessionsLoading, setSessionsLoading] = useState<boolean>(true);
   const [sessionsError, setSessionsError] = useState<string | null>(null);
   const [stats, setStats] = useState({
@@ -65,11 +71,15 @@ export const LearnerDashboardPage: React.FC = () => {
     let isMounted = true;
     const fetchLearnerStats = async () => {
       try {
-        const analRes = await api
-          .get('/analytics/learner')
-          .catch(() => ({ data: { success: false } }));
+        const [analRes, catRes] = await Promise.all([
+          api.get('/analytics/learner').catch(() => ({ data: { success: false } })),
+          api.get('/categories').catch(() => ({ data: { success: false } })),
+        ]);
 
         if (isMounted) {
+          if (catRes.data?.success && Array.isArray(catRes.data.categories)) {
+            setSkillCategories(catRes.data.categories);
+          }
           if (analRes.data?.success && analRes.data.stats) {
             setStats(analRes.data.stats);
           } else {
@@ -94,6 +104,36 @@ export const LearnerDashboardPage: React.FC = () => {
       isMounted = false;
     };
   }, [user, fetchSessions]);
+
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(async () => {
+      setSkillsLoading(true);
+      setSkillsError(null);
+      try {
+        const params: Record<string, string> = {};
+        if (skillSearch.trim()) params.search = skillSearch.trim();
+        if (selectedSkillCategory !== 'All') params.category = selectedSkillCategory;
+
+        const res = await api.get('/skills', { params });
+        if (active && res.data?.success) {
+          const list = Array.isArray(res.data.skills) ? res.data.skills : [];
+          setDiscoverSkills(list.slice(0, 4));
+        }
+      } catch (err: any) {
+        if (active) {
+          setSkillsError(err?.message || 'Could not load skills.');
+        }
+      } finally {
+        if (active) setSkillsLoading(false);
+      }
+    }, 250);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [skillSearch, selectedSkillCategory]);
 
   return (
     <div className="min-h-screen bg-cream-100 flex flex-col">
@@ -210,8 +250,100 @@ export const LearnerDashboardPage: React.FC = () => {
 
         {/* 2-Column Main Section */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
-          {/* Left Col: Target Skills & Recommended Mentors */}
+          {/* Left Col: Discover Skills, Target Skills & Recommended Mentors */}
           <div className="lg:col-span-2 space-y-6 sm:space-y-8">
+            {/* Discover Skills Widget */}
+            <Card>
+              <div className="flex items-center justify-between pb-3 border-b border-stone-100">
+                <div>
+                  <h3 className="text-base font-bold text-stone-900">Discover Skills</h3>
+                  <p className="text-xs text-stone-500">Find skills to learn from our community</p>
+                </div>
+                <Link
+                  to={`/skills${
+                    selectedSkillCategory !== 'All' || skillSearch.trim()
+                      ? `?${new URLSearchParams({
+                          ...(selectedSkillCategory !== 'All' ? { category: selectedSkillCategory } : {}),
+                          ...(skillSearch.trim() ? { search: skillSearch.trim() } : {}),
+                        }).toString()}`
+                      : ''
+                  }`}
+                  className="text-xs font-bold text-forest-700 hover:underline flex items-center gap-1"
+                >
+                  View All <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+
+              <div className="mt-4 space-y-3">
+                <div className="relative">
+                  <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={skillSearch}
+                    onChange={(e) => setSkillSearch(e.target.value)}
+                    placeholder="Search for a skill (e.g., React, Figma, Python)..."
+                    aria-label="Search skills"
+                    className="w-full rounded-xl border border-stone-200 bg-stone-50 pl-10 pr-4 py-2 text-xs sm:text-sm text-stone-900 placeholder:text-stone-400 focus:bg-white focus:border-forest-600 focus:outline-none focus:ring-2 focus:ring-forest-500/20"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {['All', ...skillCategories.slice(0, 5).map((c) => c.name)].map((catName) => {
+                    const isActive = selectedSkillCategory === catName;
+                    return (
+                      <button
+                        key={catName}
+                        type="button"
+                        onClick={() => setSelectedSkillCategory(catName)}
+                        className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
+                          isActive
+                            ? 'bg-forest-700 text-white shadow-xs'
+                            : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                        }`}
+                      >
+                        {catName}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {skillsError ? (
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">
+                    {skillsError}
+                  </div>
+                ) : skillsLoading ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div className="h-16 bg-stone-100 rounded-xl animate-pulse" />
+                    <div className="h-16 bg-stone-100 rounded-xl animate-pulse" />
+                  </div>
+                ) : discoverSkills.length === 0 ? (
+                  <div className="p-4 text-center text-xs text-stone-400 bg-stone-50 rounded-xl">
+                    No matching skills found. Try clearing your filter or search term.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    {discoverSkills.map((skill) => (
+                      <Link
+                        key={skill._id}
+                        to={`/matches?skill=${encodeURIComponent(skill.title)}`}
+                        className="p-3 rounded-xl border border-stone-200/80 bg-stone-50/70 hover:bg-white hover:border-forest-600/50 transition-all flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <h4 className="text-xs font-bold text-stone-900 truncate">{skill.title}</h4>
+                          <p className="text-[11px] text-stone-500 truncate">
+                            {skill.category} · {skill.mentorCount} mentors
+                          </p>
+                        </div>
+                        <Badge variant="forest" size="sm">
+                          {skill.level}
+                        </Badge>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </Card>
+
             {/* Target Skills to Learn */}
             <Card>
               <div className="flex items-center justify-between pb-4 border-b border-stone-100">
