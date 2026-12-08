@@ -32,13 +32,14 @@ This document describes the **actual implemented workflows** across all three is
 
 ### Admin Dashboard (`/admin`)
 - **Access:** `admin` only (Mentors and Learners are redirected to their own dashboards; Admins cannot switch into User/Mentor/Learner portals).
-- **APIs:** `GET /api/admin/users`, `PUT /api/admin/users/:id`, `DELETE /api/admin/users/:id`, `GET /api/admin/reports`, `PUT/PATCH /api/admin/reports/:id`, `GET /api/admin/settings`, `PUT /api/admin/settings`, `GET /api/analytics/platform` (all return `403` for non-admin users).
+- **APIs:** `GET /api/admin/users`, `PUT /api/admin/users/:id`, `DELETE /api/admin/users/:id`, `GET /api/admin/moderation`, `PUT /api/admin/moderation/:id`, `GET /api/admin/reports`, `PUT/PATCH /api/admin/reports/:id`, `GET /api/admin/settings`, `PUT /api/admin/settings`, `GET /api/admin/audit-logs`, `GET /api/analytics/platform` (all return `403` for non-admin users).
 - **Capabilities:**
   - `/admin`: Platform KPIs and overview.
-  - `/admin/users`: Search/filter users, change status (`active`/`inactive`), change role, adjust credits, or delete users.
+  - `/admin/users`: Search/filter users, change status (`active`/`inactive`), change role, adjust credits, or delete users (mutations recorded in `AuditLog`).
   - `/admin/analytics`: Category breakdown, exchange counts, and monthly activity charts.
-  - `/admin/moderation`: Filter, review, resolve, or dismiss user/session/message reports with mandatory resolution notes (`Report` model).
+  - `/admin/moderation`: Filter, review, resolve, or dismiss moderation reports with resolution notes (`ModerationReport` / `Report` models).
   - `/admin/settings`: Manage persisted credit economy defaults, default meeting mode, and maintenance mode (`PlatformSettings` model).
+  - `/admin/audit-logs`: Browse paginated, filterable administrative & security audit events (`AuditLog` model).
 
 ---
 
@@ -71,6 +72,5 @@ This document describes the **actual implemented workflows** across all three is
 ## 4. Incomplete or Unavailable Features
 
 The following features are **not yet implemented** and should not be treated as production-ready backend capabilities:
-- **Admin Audit Logs (`/admin/audit-logs`):** Static preview UI; no persistent `AuditLog` model or `/api/admin/audit-logs` endpoint is merged on this branch.
 - **Chat File Attachments:** Clicking the paperclip icon in `ChatPage.tsx` displays an informational toast; file upload storage/endpoints are not implemented.
 - **In-Browser WebRTC Video:** Sessions generate external meeting links (e.g., Google Meet format) rather than hosting embedded WebRTC video calls.

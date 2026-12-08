@@ -2,6 +2,8 @@ import { Response } from 'express';
 import { Session } from '../models/Session';
 import { User } from '../models/User';
 import { AuthRequest } from '../middleware/authMiddleware';
+import { isInMemoryMode } from '../config/db';
+import { listMemorySessions } from '../config/memoryStore';
 import { createAndEmitNotification } from '../services/notificationService';
 import { getEffectivePlatformSettings } from '../services/settingsService';
 import {
@@ -26,6 +28,16 @@ export const getSessions = async (req: AuthRequest, res: Response): Promise<void
     const userId = req.user?._id;
     const userRole = req.user?.role;
     const { status } = req.query;
+
+    if (isInMemoryMode()) {
+      const sessions = listMemorySessions(
+        String(userId),
+        userRole,
+        status ? String(status) : undefined
+      );
+      res.status(200).json({ success: true, count: sessions.length, sessions });
+      return;
+    }
 
     let filter: any = {};
     if (userRole === 'mentor') {
