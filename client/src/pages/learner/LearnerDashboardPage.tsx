@@ -27,6 +27,7 @@ import { ISession } from '../../types';
 import { TopMatchedMentorsCard } from './components/TopMatchedMentorsCard';
 import { LearningProgressChart } from './components/LearningProgressChart';
 import { NextSessionCountdownCard } from './components/NextSessionCountdownCard';
+import { LearnerExchangesCard } from './components/LearnerExchangesCard';
 
 export const LearnerDashboardPage: React.FC = () => {
   const { user } = useAuth();
@@ -253,6 +254,9 @@ export const LearnerDashboardPage: React.FC = () => {
 
             {/* Learning Progress & Credits Chart */}
             <LearningProgressChart />
+
+            {/* My Exchanges & Request Tracking */}
+            <LearnerExchangesCard />
 
             {/* Top Matched Mentors */}
             <TopMatchedMentorsCard />
