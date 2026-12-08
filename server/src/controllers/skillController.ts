@@ -1,10 +1,14 @@
 import { Request, Response } from 'express';
 import { Skill } from '../models/Skill';
 import { SkillCategory } from '../models/SkillCategory';
+import { isInMemoryMode } from '../config/db';
+import { getMemorySkillById, listMemoryCategories, listMemorySkills } from '../config/memoryStore';
 
 export const getCategories = async (req: Request, res: Response): Promise<void> => {
   try {
-    const categories = await SkillCategory.find().sort({ skillCount: -1 });
+    const categories = isInMemoryMode()
+      ? listMemoryCategories()
+      : await SkillCategory.find().sort({ skillCount: -1 });
     res.status(200).json({ success: true, categories });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message || 'Error fetching categories.' });
@@ -14,6 +18,15 @@ export const getCategories = async (req: Request, res: Response): Promise<void> 
 export const getSkills = async (req: Request, res: Response): Promise<void> => {
   try {
     const { category, search, level } = req.query;
+    if (isInMemoryMode()) {
+      const skills = listMemorySkills({
+        category: category ? String(category) : undefined,
+        level: level ? String(level) : undefined,
+        search: search ? String(search) : undefined,
+      });
+      res.status(200).json({ success: true, count: skills.length, skills });
+      return;
+    }
     const filter: any = {};
 
     if (category && category !== 'All' && category !== 'all') {
@@ -42,7 +55,9 @@ export const getSkills = async (req: Request, res: Response): Promise<void> => {
 
 export const getSkillById = async (req: Request, res: Response): Promise<void> => {
   try {
-    const skill = await Skill.findById(req.params.id);
+    const skill = isInMemoryMode()
+      ? getMemorySkillById(String(req.params.id))
+      : await Skill.findById(req.params.id);
     if (!skill) {
       res.status(404).json({ success: false, message: 'Skill not found.' });
       return;

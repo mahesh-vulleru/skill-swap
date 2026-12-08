@@ -4,13 +4,19 @@ import jwt from 'jsonwebtoken';
 import { User, IUser, UserRole } from '../models/User';
 import { CreditTransaction } from '../models/CreditTransaction';
 import { config } from '../config/env';
+import { isInMemoryMode } from '../config/db';
+import {
+  createMemoryUser,
+  findMemoryUserByEmail,
+  sanitizeMemoryUser,
+} from '../config/memoryStore';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { getEffectivePlatformSettings } from '../services/settingsService';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ALLOWED_REGISTER_ROLES: UserRole[] = ['learner', 'mentor', 'learner_mentor'];
 
-const generateToken = (user: IUser): string => {
+const generateToken = (user: { _id: any; role: string; email: string }): string => {
   return jwt.sign(
     { id: user._id, role: user.role, email: user.email },
     config.jwtSecret,
@@ -63,6 +69,38 @@ export const register = async (req: Request, res: Response): Promise<void> => {
         return;
       }
       assignedRole = role;
+    }
+
+    if (isInMemoryMode()) {
+      const existingMemUser = findMemoryUserByEmail(cleanEmail);
+      if (existingMemUser) {
+        res.status(400).json({ success: false, message: 'An account with this email address already exists.' });
+        return;
+      }
+
+      const salt = await bcrypt.genSalt(10);
+      const hashedPassword = await bcrypt.hash(password, salt);
+      const settings = await getEffectivePlatformSettings();
+      const welcomeCredits = settings.welcomeCredits;
+
+      const memUser = createMemoryUser({
+        name: cleanName,
+        email: cleanEmail,
+        password: hashedPassword,
+        role: assignedRole,
+        skillsOffered: Array.isArray(skillsOffered) ? skillsOffered : [],
+        skillsWanted: Array.isArray(skillsWanted) ? skillsWanted : [],
+        credits: welcomeCredits,
+      });
+
+      const token = generateToken(memUser);
+      res.status(201).json({
+        success: true,
+        message: 'Registration successful!',
+        token,
+        user: sanitizeMemoryUser(memUser),
+      });
+      return;
     }
 
     // 5. Check duplicate user
@@ -132,6 +170,34 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     }
 
     const cleanEmail = email.trim().toLowerCase();
+
+    if (isInMemoryMode()) {
+      const memUser = findMemoryUserByEmail(cleanEmail);
+      if (!memUser) {
+        res.status(401).json({ success: false, message: 'Invalid email or password.' });
+        return;
+      }
+
+      if (memUser.status === 'inactive') {
+        res.status(403).json({ success: false, message: 'Your account has been deactivated. Please contact support.' });
+        return;
+      }
+
+      const isMatch = await bcrypt.compare(password, memUser.password || '');
+      if (!isMatch) {
+        res.status(401).json({ success: false, message: 'Invalid email or password.' });
+        return;
+      }
+
+      const token = generateToken(memUser);
+      res.status(200).json({
+        success: true,
+        message: 'Login successful!',
+        token,
+        user: sanitizeMemoryUser(memUser),
+      });
+      return;
+    }
 
     // 2. Locate user
     const user = await User.findOne({ email: cleanEmail });

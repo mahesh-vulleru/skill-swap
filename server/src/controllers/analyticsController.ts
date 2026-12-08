@@ -1,17 +1,38 @@
 import { Request, Response } from 'express';
+import mongoose from 'mongoose';
 import { ExchangeRequest } from '../models/ExchangeRequest';
 import { Session } from '../models/Session';
 import { CreditTransaction } from '../models/CreditTransaction';
+import { User } from '../models/User';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { fetchPlatformAnalytics } from '../services/analyticsService';
+import { isInMemoryMode } from '../config/db';
+import {
+  getMemoryLearnerAnalytics,
+  getMemoryMentorAnalytics,
+  getMemoryPlatformAnalytics,
+} from '../config/memoryStore';
 
 export const getPlatformAnalytics = async (req: Request, res: Response): Promise<void> => {
   try {
-    const analytics = await fetchPlatformAnalytics();
+    const analytics = isInMemoryMode()
+      ? getMemoryPlatformAnalytics()
+      : await fetchPlatformAnalytics();
+
+    let extraCredits: { totalCreditsInCirculation?: number } = {};
+    if (!isInMemoryMode() && mongoose.connection.readyState === 1) {
+      const creditsAgg = await User.aggregate([
+        { $group: { _id: null, total: { $sum: '$credits' } } },
+      ]);
+      if (typeof creditsAgg?.[0]?.total === 'number') {
+        extraCredits = { totalCreditsInCirculation: creditsAgg[0].total };
+      }
+    }
 
     res.status(200).json({
       success: true,
       ...analytics,
+      ...extraCredits,
     });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message || 'Error fetching analytics.' });
@@ -23,6 +44,11 @@ export const getMentorAnalytics = async (req: AuthRequest, res: Response): Promi
     const userId = req.user?._id;
     if (!userId) {
       res.status(401).json({ success: false, message: 'Authentication required.' });
+      return;
+    }
+
+    if (isInMemoryMode()) {
+      res.status(200).json({ success: true, stats: getMemoryMentorAnalytics(String(userId)) });
       return;
     }
 
@@ -59,6 +85,11 @@ export const getLearnerAnalytics = async (req: AuthRequest, res: Response): Prom
     const userId = req.user?._id;
     if (!userId) {
       res.status(401).json({ success: false, message: 'Authentication required.' });
+      return;
+    }
+
+    if (isInMemoryMode()) {
+      res.status(200).json({ success: true, stats: getMemoryLearnerAnalytics(String(userId)) });
       return;
     }
 

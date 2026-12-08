@@ -27,8 +27,10 @@ import { ISession, ISkill, ISkillCategory } from '../../types';
 import { MatchedMentorsWidget } from './components/MatchedMentorsWidget';
 import { LearningProgressChart } from './components/LearningProgressChart';
 import { NextSessionCountdownCard } from './components/NextSessionCountdownCard';
+import { LearnerExchangesCard } from './components/LearnerExchangesCard';
 import { QuickActionsCard } from './components/QuickActionsCard';
 import { LearningGoalsProgressCard } from './components/LearningGoalsProgressCard';
+import { LearnerNotificationsCard } from './components/LearnerNotificationsCard';
 
 export const LearnerDashboardPage: React.FC = () => {
   const { user } = useAuth();
@@ -351,6 +353,9 @@ export const LearnerDashboardPage: React.FC = () => {
             {/* Learning Progress & Credits Chart */}
             <LearningProgressChart />
 
+            {/* My Exchanges & Request Tracking */}
+            <LearnerExchangesCard />
+
             {/* Top Matched Mentors */}
             <MatchedMentorsWidget />
           </div>
@@ -442,6 +447,9 @@ export const LearnerDashboardPage: React.FC = () => {
             <QuickActionsCard />
           </div>
         </div>
+
+        {/* Notifications & Activity Panel */}
+        <LearnerNotificationsCard />
       </div>
     </div>
   );

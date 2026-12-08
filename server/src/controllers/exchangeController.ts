@@ -2,10 +2,17 @@ import { Response } from 'express';
 import { ExchangeRequest } from '../models/ExchangeRequest';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { createAndEmitNotification } from '../services/notificationService';
+import { isInMemoryMode } from '../config/db';
+import { listMemoryExchanges } from '../config/memoryStore';
 
 export const getExchanges = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const userId = req.user?._id;
+    if (isInMemoryMode()) {
+      const exchanges = listMemoryExchanges(userId ? String(userId) : undefined);
+      res.status(200).json({ success: true, count: exchanges.length, exchanges });
+      return;
+    }
     const filter = userId ? { $or: [{ sender: userId }, { receiver: userId }] } : {};
 
     const exchanges = await ExchangeRequest.find(filter)
