@@ -8,7 +8,11 @@ import { isValidObjectId } from '../utils/security';
 export const getExchanges = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const userId = req.user?._id;
-    const filter = userId ? { $or: [{ sender: userId }, { receiver: userId }] } : {};
+    if (!userId) {
+      res.status(401).json({ success: false, message: 'Authentication required.' });
+      return;
+    }
+    const filter = { $or: [{ sender: userId }, { receiver: userId }] };
 
     const exchanges = await ExchangeRequest.find(filter)
       .populate('sender', 'name avatar role location rating reputationScore skillsOffered skillsWanted')
@@ -26,6 +30,10 @@ export const createExchange = async (req: AuthRequest, res: Response): Promise<v
     const senderId = req.user?._id;
     const { receiverId, skillOffered, skillWanted, message } = req.body;
 
+    if (!senderId) {
+      res.status(401).json({ success: false, message: 'Authentication required.' });
+      return;
+    }
     if (!receiverId || !skillOffered || !skillWanted) {
       res.status(400).json({ success: false, message: 'Receiver, skill offered, and skill wanted are required.' });
       return;
@@ -35,8 +43,7 @@ export const createExchange = async (req: AuthRequest, res: Response): Promise<v
       res.status(400).json({ success: false, message: 'Invalid receiver user ID.' });
       return;
     }
-
-    if (senderId && senderId.toString() === receiverId.toString()) {
+    if (senderId.toString() === receiverId.toString()) {
       res.status(400).json({ success: false, message: 'Cannot propose a skill exchange to yourself.' });
       return;
     }
@@ -46,7 +53,6 @@ export const createExchange = async (req: AuthRequest, res: Response): Promise<v
       res.status(404).json({ success: false, message: 'Recipient user not found or inactive.' });
       return;
     }
-
     const cleanOffered = String(skillOffered).trim();
     const cleanWanted = String(skillWanted).trim();
     const cleanMessage = message ? String(message).trim() : '';
@@ -55,6 +61,7 @@ export const createExchange = async (req: AuthRequest, res: Response): Promise<v
       return;
     }
 
+    // Prevent duplicate pending requests for the same skill pairing
     const existingPending = await ExchangeRequest.findOne({
       sender: senderId,
       receiver: receiverId,
@@ -101,14 +108,18 @@ export const updateExchangeStatus = async (req: AuthRequest, res: Response): Pro
   try {
     const { id } = req.params;
     const { status } = req.body;
-    const currentUserId = req.user?._id?.toString();
+    const currentUser = req.user;
+    const currentUserId = currentUser?._id?.toString();
     const isAdmin = req.user?.role === 'admin';
 
+    if (!currentUser) {
+      res.status(401).json({ success: false, message: 'Authentication required.' });
+      return;
+    }
     if (!isValidObjectId(id)) {
       res.status(400).json({ success: false, message: 'Invalid exchange ID format.' });
       return;
     }
-
     const allowedStatuses: ExchangeStatus[] = ['accepted', 'rejected', 'completed', 'cancelled'];
     if (!allowedStatuses.includes(status)) {
       res.status(400).json({ success: false, message: 'Invalid status.' });
@@ -131,14 +142,6 @@ export const updateExchangeStatus = async (req: AuthRequest, res: Response): Pro
       return;
     }
 
-    if (['accepted', 'rejected'].includes(status) && !isReceiver && !isAdmin) {
-        res.status(403).json({
-          success: false,
-          message: 'Only the intended recipient can accept or reject this exchange request.',
-        });
-        return;
-    }
-
     if (['completed', 'cancelled', 'rejected'].includes(exchange.status)) {
       res.status(400).json({
         success: false,
@@ -146,7 +149,10 @@ export const updateExchangeStatus = async (req: AuthRequest, res: Response): Pro
       });
       return;
     }
-
+    if (['accepted', 'rejected'].includes(status) && !isReceiver && !isAdmin) {
+      res.status(403).json({ success: false, message: 'Only the recipient can accept or reject this exchange request.' });
+      return;
+    }
     if (['accepted', 'rejected'].includes(status) && exchange.status !== 'pending') {
       res.status(400).json({ success: false, message: `Cannot transition from '${exchange.status}' to '${status}'.` });
       return;
@@ -164,7 +170,7 @@ export const updateExchangeStatus = async (req: AuthRequest, res: Response): Pro
     await exchange.save();
 
     // Create notification for the other participant (non-blocking)
-    const notifyTarget = isSender ? receiverId : senderId;
+    const notifyTarget = currentUserId === senderId ? receiverId : senderId;
     await createAndEmitNotification({
       user: notifyTarget,
       title: `Exchange Request ${status.toUpperCase()}`,

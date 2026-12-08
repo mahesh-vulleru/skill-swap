@@ -16,6 +16,7 @@ export const getReviewsForUser = async (req: Request, res: Response): Promise<vo
       res.status(400).json({ success: false, message: 'Invalid user ID format.' });
       return;
     }
+
     const reviews = await Review.find({ reviewee: userId })
       .populate('reviewer', 'name avatar role location')
       .sort({ createdAt: -1 });
@@ -31,6 +32,10 @@ export const createReview = async (req: AuthRequest, res: Response): Promise<voi
     const reviewerId = req.user?._id;
     const { revieweeId, rating, feedback, skillSwapped, sessionId } = req.body;
 
+    if (!reviewerId) {
+      res.status(401).json({ success: false, message: 'Authentication required.' });
+      return;
+    }
     if (!revieweeId || rating === undefined || !feedback) {
       res.status(400).json({ success: false, message: 'Reviewee, rating, and feedback are required.' });
       return;
@@ -40,8 +45,7 @@ export const createReview = async (req: AuthRequest, res: Response): Promise<voi
       res.status(400).json({ success: false, message: 'Invalid reviewee user ID format.' });
       return;
     }
-
-    if (reviewerId && reviewerId.toString() === revieweeId.toString()) {
+    if (reviewerId.toString() === revieweeId.toString()) {
       res.status(400).json({ success: false, message: 'Cannot submit a peer review for yourself.' });
       return;
     }
@@ -51,8 +55,12 @@ export const createReview = async (req: AuthRequest, res: Response): Promise<voi
       res.status(400).json({ success: false, message: 'Rating must be an integer between 1 and 5.' });
       return;
     }
-
-    const targetUser = await User.findById(revieweeId).select('status');
+    const cleanFeedback = String(feedback).trim();
+    if (cleanFeedback.length < 5) {
+      res.status(400).json({ success: false, message: 'Feedback must be at least 5 characters long.' });
+      return;
+    }
+    const targetUser = await User.findById(revieweeId);
     if (!targetUser || targetUser.status === 'inactive') {
       res.status(404).json({ success: false, message: 'Reviewee user not found or inactive.' });
       return;
@@ -68,15 +76,11 @@ export const createReview = async (req: AuthRequest, res: Response): Promise<voi
         res.status(404).json({ success: false, message: 'Associated session not found.' });
         return;
       }
-      if (session.status !== 'completed') {
-        res.status(400).json({ success: false, message: 'Reviews may only be submitted for completed sessions.' });
-        return;
-      }
       const isParticipant =
-        (session.mentor.toString() === reviewerId?.toString() && session.learner.toString() === revieweeId.toString()) ||
-        (session.learner.toString() === reviewerId?.toString() && session.mentor.toString() === revieweeId.toString());
-      if (!isParticipant) {
-        res.status(403).json({ success: false, message: 'You were not a participant in the specified session.' });
+        (session.mentor.toString() === reviewerId.toString() && session.learner.toString() === revieweeId) ||
+        (session.learner.toString() === reviewerId.toString() && session.mentor.toString() === revieweeId);
+      if (session.status !== 'completed' || !isParticipant) {
+        res.status(403).json({ success: false, message: 'A completed session with this user is required to review them.' });
         return;
       }
 
@@ -106,16 +110,10 @@ export const createReview = async (req: AuthRequest, res: Response): Promise<voi
       if (!hasCompletedSession && !hasCompletedExchange) {
         res.status(403).json({
           success: false,
-          message: 'You can only review partners with whom you completed a session or skill exchange.',
+          message: 'You can only review partners with whom you have completed a session or skill exchange.',
         });
         return;
       }
-    }
-
-    const cleanFeedback = String(feedback).trim();
-    if (cleanFeedback.length < 5) {
-      res.status(400).json({ success: false, message: 'Feedback must be at least 5 characters long.' });
-      return;
     }
 
     const review = await Review.create({
@@ -129,13 +127,11 @@ export const createReview = async (req: AuthRequest, res: Response): Promise<voi
 
     // Update reviewee's average rating and reputation
     const allUserReviews = await Review.find({ reviewee: revieweeId });
-    const avgRating = allUserReviews.length > 0
-      ? allUserReviews.reduce((sum, r) => sum + r.rating, 0) / allUserReviews.length
-      : numericRating;
+    const avgRating = allUserReviews.reduce((sum, r) => sum + r.rating, 0) / allUserReviews.length;
 
     await User.findByIdAndUpdate(revieweeId, {
       $set: { rating: Number(avgRating.toFixed(1)) },
-      $inc: { reviewCount: 1, reputationScore: numericRating * 5 },
+      $inc: { reviewCount: 1, reputationScore: Number(rating) * 5 },
     });
 
     const settings = await getEffectivePlatformSettings();
@@ -159,7 +155,7 @@ export const createReview = async (req: AuthRequest, res: Response): Promise<voi
     // Notify reviewee and reviewer (non-blocking)
     await createAndEmitNotification({
       user: revieweeId,
-      title: `New ${numericRating}-Star Review`,
+      title: `New ${Number(rating)}-Star Review`,
       message: `${req.user?.name || 'A peer'} left a review for your '${skillSwapped || 'Skill Exchange'}' session.`,
       type: 'review_received',
       link: '/reviews',

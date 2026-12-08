@@ -13,7 +13,7 @@ export const getBalance = async (req: AuthRequest, res: Response): Promise<void>
     const transactions = await CreditTransaction.find({ user: userId }).sort({ createdAt: -1 });
 
     const totalEarned = transactions
-      .filter((t) => t.type === 'earned' || t.type === 'bonus')
+      .filter((t) => t.type === 'earned' || t.type === 'bonus' || t.type === 'refund')
       .reduce((sum, t) => sum + t.amount, 0);
 
     const totalSpent = transactions
@@ -43,10 +43,11 @@ export const redeemCredits = async (req: AuthRequest, res: Response): Promise<vo
     }
 
     const { perkName, referenceId, idempotencyKey } = req.body;
-    if (!perkName || typeof perkName !== 'string' || !PERK_CATALOG[perkName.trim()]) {
+    if (typeof perkName !== 'string' || !PERK_CATALOG[perkName.trim()]) {
       res.status(400).json({ success: false, message: 'Invalid perk name.' });
       return;
     }
+
     const perk = PERK_CATALOG[perkName.trim()];
     const headerIdempotencyKey = req.headers['idempotency-key'];
     const resolvedIdempotencyKey =
