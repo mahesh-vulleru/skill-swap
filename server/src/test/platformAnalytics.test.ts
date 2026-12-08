@@ -212,15 +212,29 @@ test('getPlatformAnalytics controller preserves response shape with live aggrega
 
   const now = new Date();
   const curBucket = { _id: { year: now.getUTCFullYear(), month: now.getUTCMonth() + 1 }, count: 2 };
+  const capturedPipelines: {
+    exchange: any[] | null;
+    session: any[] | null;
+    user: any[] | null;
+  } = {
+    exchange: null,
+    session: null,
+    user: null,
+  };
 
-  (ExchangeRequest as any).aggregate = async () => [curBucket];
+  (ExchangeRequest as any).aggregate = async (pipeline: any[]) => {
+    capturedPipelines.exchange = pipeline;
+    return [curBucket];
+  };
   (Session as any).aggregate = async (pipeline: any[]) => {
     // Distinguish monthly aggregation vs category skill grouping
     const hasMatch = pipeline.some((stage) => stage.$match);
+    if (hasMatch) capturedPipelines.session = pipeline;
     return hasMatch ? [curBucket] : [{ _id: 'React & TypeScript', count: 2 }];
   };
   (User as any).aggregate = async (pipeline: any[]) => {
     const hasMatch = pipeline.some((stage) => stage.$match);
+    if (hasMatch) capturedPipelines.user = pipeline;
     return hasMatch ? [curBucket] : [{ _id: 'Programming', count: 2 }];
   };
   (SkillCategory as any).find = () => ({
@@ -276,15 +290,28 @@ test('getPlatformAnalytics controller preserves response shape with live aggrega
       completedSessions: 1,
       totalSkills: 2,
       avgRating: 4.75,
+      totalCreditsCirculation: 0,
     });
     assert.equal(res.body.monthlyActivity.length, 6);
     assert.equal(res.body.monthlyActivity[5].exchanges, 2);
     assert.equal(res.body.monthlyActivity[5].sessions, 2);
     assert.equal(res.body.monthlyActivity[5].newUsers, 2);
+    assert.ok(capturedPipelines.session);
+    assert.equal(capturedPipelines.session[0].$match.status, 'completed');
+    assert.ok(capturedPipelines.session[0].$match.createdAt.$gte instanceof Date);
+    assert.ok(capturedPipelines.session[0].$match.createdAt.$lt instanceof Date);
+    assert.ok(capturedPipelines.exchange);
+    assert.equal(capturedPipelines.exchange[0].$match.status, undefined);
+    assert.ok(capturedPipelines.user);
+    assert.equal(capturedPipelines.user[0].$match.status, undefined);
     assert.deepEqual(res.body.categoryDistribution, [
       { name: 'Programming', skills: 3, share: 87 },
       { name: 'Design', skills: 1, share: 13 },
     ]);
+    assert.equal(
+      res.body.categoryDistribution.reduce((sum: number, item: any) => sum + item.share, 0),
+      100
+    );
     assert.equal(res.body.topSkills.length, 1);
   } finally {
     User.countDocuments = origUserCount;

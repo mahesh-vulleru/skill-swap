@@ -8,7 +8,7 @@ export const getSocket = (_userId?: string): Socket => {
   const token = localStorage.getItem('skillswap_token');
   if (!socket) {
     socket = io(SOCKET_URL, {
-      autoConnect: Boolean(token),
+      autoConnect: false,
       transports: ['websocket', 'polling'],
       auth: { token: token || '' },
     });
@@ -20,19 +20,17 @@ export const getSocket = (_userId?: string): Socket => {
     socket.on('connect_error', (err) => {
       console.warn('[Socket] Connection auth error:', err.message);
     });
-  } else if (token) {
-    socket.auth = { token };
-    if (!socket.connected && !socket.active) {
-      socket.connect();
-    }
+  }
+
+  socket.auth = { token: token || '' };
+  if (token && !socket.connected) {
+    socket.connect();
   }
 
   return socket;
 };
 
 export const disconnectSocket = (): void => {
-  if (socket) {
-    socket.disconnect();
-    socket = null;
-  }
+  socket?.disconnect();
+  socket = null;
 };

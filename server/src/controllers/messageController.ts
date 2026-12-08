@@ -112,7 +112,7 @@ export const sendMessage = async (req: AuthRequest, res: Response): Promise<void
       res.status(400).json({ success: false, message: 'Message content must be between 1 and 5000 characters.' });
       return;
     }
-    const receiver = await User.findById(receiverId);
+    const receiver = await User.findById(receiverId).select('status');
     if (!receiver || receiver.status === 'inactive') {
       res.status(404).json({ success: false, message: 'Receiver not found or inactive.' });
       return;

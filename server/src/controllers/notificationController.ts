@@ -40,10 +40,15 @@ export const markAsRead = async (req: AuthRequest, res: Response): Promise<void>
       return;
     }
 
-    await Notification.findOneAndUpdate(
+    const updated = await Notification.findOneAndUpdate(
       { _id: id, user: userId },
-      { $set: { read: true } }
+      { $set: { read: true } },
+      { new: true }
     );
+    if (!updated) {
+      res.status(404).json({ success: false, message: 'Notification not found or access denied.' });
+      return;
+    }
     res.status(200).json({ success: true, message: 'Notification marked as read.' });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message || 'Error updating notification.' });

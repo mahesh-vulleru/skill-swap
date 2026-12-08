@@ -106,7 +106,9 @@ export const updateUserStatusAdmin = async (req: AuthRequest, res: Response): Pr
       ipAddress: extractRequestIp(req),
     });
 
-    res.status(200).json({ success: true, message: 'User updated successfully!', user });
+    const safeUser = typeof user.toObject === 'function' ? user.toObject() : { ...user };
+    delete safeUser.password;
+    res.status(200).json({ success: true, message: 'User updated successfully!', user: safeUser });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message || 'Error updating user.' });
   }

@@ -56,8 +56,8 @@ export const createExchange = async (req: AuthRequest, res: Response): Promise<v
     const cleanOffered = String(skillOffered).trim();
     const cleanWanted = String(skillWanted).trim();
     const cleanMessage = message ? String(message).trim() : '';
-    if (cleanOffered.length < 2 || cleanWanted.length < 2) {
-      res.status(400).json({ success: false, message: 'Skill names must be at least 2 characters long.' });
+    if (cleanOffered.length < 2 || cleanWanted.length < 2 || cleanMessage.length > 1000) {
+      res.status(400).json({ success: false, message: 'Invalid skill names or message length.' });
       return;
     }
 
@@ -155,6 +155,14 @@ export const updateExchangeStatus = async (req: AuthRequest, res: Response): Pro
     }
     if (['accepted', 'rejected'].includes(status) && exchange.status !== 'pending') {
       res.status(400).json({ success: false, message: `Cannot transition from '${exchange.status}' to '${status}'.` });
+      return;
+    }
+    if (status === 'cancelled' && exchange.status === 'pending' && !isSender && !isAdmin) {
+      res.status(403).json({ success: false, message: 'Only the sender can cancel a pending request.' });
+      return;
+    }
+    if (status === 'completed' && exchange.status !== 'accepted') {
+      res.status(400).json({ success: false, message: 'Only accepted exchanges can be marked completed.' });
       return;
     }
 
