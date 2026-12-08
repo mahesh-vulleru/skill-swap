@@ -1,6 +1,12 @@
 import { Response } from 'express';
+import mongoose from 'mongoose';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { User } from '../models/User';
+import {
+  MODERATION_STATUSES,
+  ModerationReport,
+  ModerationStatus,
+} from '../models/ModerationReport';
 import { extractRequestIp, recordAuditEvent } from '../services/auditService';
 
 export const getAllUsersAdmin = async (req: AuthRequest, res: Response): Promise<void> => {
@@ -109,6 +115,93 @@ export const deleteUserAdmin = async (req: AuthRequest, res: Response): Promise<
     res.status(200).json({ success: true, message: 'User deleted successfully.' });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message || 'Error deleting user.' });
+  }
+};
+
+export const getModerationReportsAdmin = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { status } = req.query;
+    const filter: Record<string, unknown> = {};
+
+    if (status && status !== 'all') {
+      if (typeof status !== 'string' || !MODERATION_STATUSES.includes(status as ModerationStatus)) {
+        res.status(400).json({
+          success: false,
+          message: `Invalid status filter. Must be one of: ${MODERATION_STATUSES.join(', ')}, all.`,
+        });
+        return;
+      }
+      filter.status = status;
+    }
+
+    const reports = await ModerationReport.find(filter)
+      .populate('reporter', 'name email role')
+      .populate('reportedUser', 'name email role status')
+      .sort({ createdAt: -1 });
+
+    res.status(200).json({ success: true, count: reports.length, reports });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || 'Error fetching moderation reports.' });
+  }
+};
+
+export const updateModerationReportAdmin = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    if (typeof id !== 'string' || !mongoose.Types.ObjectId.isValid(id)) {
+      res.status(400).json({ success: false, message: 'Invalid moderation report ID.' });
+      return;
+    }
+
+    const { status, resolutionNotes } = req.body ?? {};
+    if (status === undefined && resolutionNotes === undefined) {
+      res.status(400).json({
+        success: false,
+        message: 'Provide status or resolutionNotes to update the moderation report.',
+      });
+      return;
+    }
+
+    if (
+      status !== undefined &&
+      (typeof status !== 'string' || !MODERATION_STATUSES.includes(status as ModerationStatus))
+    ) {
+      res.status(400).json({
+        success: false,
+        message: `Invalid status. Must be one of: ${MODERATION_STATUSES.join(', ')}.`,
+      });
+      return;
+    }
+
+    if (resolutionNotes !== undefined && typeof resolutionNotes !== 'string') {
+      res.status(400).json({ success: false, message: 'Resolution notes must be a string.' });
+      return;
+    }
+
+    const report = await ModerationReport.findById(id);
+    if (!report) {
+      res.status(404).json({ success: false, message: 'Moderation report not found.' });
+      return;
+    }
+
+    if (status !== undefined) {
+      report.status = status as ModerationStatus;
+    }
+    if (resolutionNotes !== undefined) {
+      report.resolutionNotes = resolutionNotes.trim();
+    }
+
+    await report.save();
+    await report.populate('reporter', 'name email role');
+    await report.populate('reportedUser', 'name email role status');
+
+    res.status(200).json({
+      success: true,
+      message: 'Moderation report updated successfully.',
+      report,
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || 'Error updating moderation report.' });
   }
 };
 

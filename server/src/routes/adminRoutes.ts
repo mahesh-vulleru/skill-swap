@@ -1,5 +1,11 @@
 import { Router } from 'express';
-import { getAllUsersAdmin, updateUserStatusAdmin, deleteUserAdmin } from '../controllers/adminController';
+import {
+  getAllUsersAdmin,
+  updateUserStatusAdmin,
+  deleteUserAdmin,
+  getModerationReportsAdmin,
+  updateModerationReportAdmin,
+} from '../controllers/adminController';
 import { getReportsAdmin, updateReportAdmin } from '../controllers/reportController';
 import { getPlatformSettingsAdmin, updatePlatformSettingsAdmin } from '../controllers/settingsController';
 import { getAuditLogsAdmin } from '../controllers/auditController';
@@ -18,6 +24,9 @@ router.delete('/users/:id', deleteUserAdmin);
 router.get('/reports', getReportsAdmin);
 router.put('/reports/:id', updateReportAdmin);
 router.patch('/reports/:id', updateReportAdmin);
+
+router.get('/moderation', getModerationReportsAdmin);
+router.put('/moderation/:id', updateModerationReportAdmin);
 
 router.get('/settings', getPlatformSettingsAdmin);
 router.put('/settings', updatePlatformSettingsAdmin);
