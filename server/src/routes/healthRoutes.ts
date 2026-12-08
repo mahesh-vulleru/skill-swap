@@ -5,7 +5,7 @@ const router = Router();
 
 router.get('/health', (req: Request, res: Response) => {
   const dbStatus = getDatabaseStatus();
-  const isHealthy = dbStatus === 'connected';
+  const isHealthy = dbStatus === 'connected' || dbStatus === 'in-memory';
 
   res.status(isHealthy ? 200 : 503).json({
     success: isHealthy,
