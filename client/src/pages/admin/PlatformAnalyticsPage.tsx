@@ -1,8 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import {
-  Star,
-  ArrowUpRight,
-} from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Star, ArrowUpRight } from 'lucide-react';
 import {
   AreaChart,
   Area,
@@ -17,26 +14,44 @@ import { Card } from '../../components/common/Card';
 import { Badge } from '../../components/common/Badge';
 import { SkeletonStat } from '../../components/common/Skeleton';
 import { Breadcrumbs } from '../../components/common/Breadcrumbs';
+import {
+  AnalyticsTimeRange,
+  PlatformAnalyticsCard,
+} from '../../components/admin/PlatformAnalyticsCard';
 import { api } from '../../services/api';
 import { IAnalyticsData } from '../../types';
 
 export const PlatformAnalyticsPage: React.FC = () => {
   const [data, setData] = useState<IAnalyticsData | null>(null);
+  const [range, setRange] = useState<AnalyticsTimeRange>('30D');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    api.get('/analytics/platform')
-      .then((res) => {
-        if (res.data?.success) {
-          setData(res.data);
-        }
-      })
-      .catch(console.error)
-      .finally(() => setLoading(false));
+  const fetchAnalytics = useCallback(async (selectedRange: AnalyticsTimeRange) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await api.get('/analytics/platform', {
+        params: { range: selectedRange.toLowerCase() },
+      });
+      if (res.data?.success) {
+        setData(res.data);
+      } else {
+        setError(res.data?.message || 'Failed to load platform analytics.');
+      }
+    } catch (err: any) {
+      setError(err?.response?.data?.message || err?.message || 'Failed to load platform analytics.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
+  useEffect(() => {
+    void fetchAnalytics(range);
+  }, [fetchAnalytics, range]);
+
   return (
-    <div className="min-h-screen bg-cream-100 flex flex-col">
+    <div className="min-h-screen bg-[#FAF6EF] flex flex-col">
       <AdminHeader
         title="Platform Analytics & Performance"
         subtitle="Deep dive into knowledge swap retention, credit liquidity, and curriculum demand"
@@ -105,6 +120,16 @@ export const PlatformAnalyticsPage: React.FC = () => {
             </Card>
           </div>
         )}
+
+        {/* Interactive Live 7D/30D/90D Platform Growth Chart */}
+        <PlatformAnalyticsCard
+          growthSeries={data?.growthSeries}
+          range={range}
+          onRangeChange={(next) => setRange(next)}
+          loading={loading}
+          error={error}
+          onRetry={() => void fetchAnalytics(range)}
+        />
 
         {/* Growth Trends Multi-Chart */}
         <Card className="p-4 sm:p-6">
