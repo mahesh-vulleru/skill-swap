@@ -372,7 +372,7 @@ export const AdminSettingsPage: React.FC = () => {
                     : ''}
                 </span>
                 <span className="block text-[11px] text-stone-400 mt-0.5">
-                  Setting updates emit server audit events (full DB audit journal integration scheduled for PR 15).
+                  Setting updates are recorded in the persistent Admin Audit Log.
                 </span>
               </div>
 
