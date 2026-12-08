@@ -11,6 +11,7 @@ import { LoginPage } from '../pages/auth/LoginPage';
 import { RegisterPage } from '../pages/auth/RegisterPage';
 import { MentorDashboardPage } from '../pages/mentor/MentorDashboardPage';
 import { LearnerDashboardPage } from '../pages/learner/LearnerDashboardPage';
+import { LearnerMyLearningPage } from '../pages/learner/LearnerMyLearningPage';
 import { ProfilePage } from '../pages/user/ProfilePage';
 import { ExploreSkillsPage } from '../pages/user/ExploreSkillsPage';
 import { FindPartnersPage } from '../pages/user/FindPartnersPage';
@@ -136,6 +137,14 @@ export const AppRoutes: React.FC = () => {
           element={
             <RoleRoute allowedRoles={['learner', 'learner_mentor']}>
               <LearnerDashboardPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="/my-learning"
+          element={
+            <RoleRoute allowedRoles={['learner', 'learner_mentor']}>
+              <LearnerMyLearningPage />
             </RoleRoute>
           }
         />
