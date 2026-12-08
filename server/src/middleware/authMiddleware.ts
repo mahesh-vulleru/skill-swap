@@ -25,7 +25,6 @@ const resolveUserFromHeader = async (authHeader?: string): Promise<IUser | null>
 
   return user;
 };
-
 export const authenticate = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const authHeader = req.headers.authorization;

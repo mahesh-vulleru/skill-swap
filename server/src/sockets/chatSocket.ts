@@ -1,5 +1,9 @@
 import { Server, Socket } from 'socket.io';
+import jwt from 'jsonwebtoken';
 import { Message } from '../models/Message';
+import { User } from '../models/User';
+import { config } from '../config/env';
+import { isValidObjectId } from '../utils/security';
 
 let activeIo: Server | null = null;
 const onlineUsers = new Map<string, Set<string>>(); // userId -> Set<socketId>
@@ -41,39 +45,74 @@ export const emitNotificationToUser = (userId: string, notification: unknown): b
 export const setupSocket = (io: Server): void => {
   setSocketServer(io);
 
-  io.on('connection', (socket: Socket) => {
-    console.log(`[Socket.IO] Client connected: ${socket.id}`);
-
-    socket.on('user_connected', (userId: string) => {
-      const cleanId = String(userId || '').trim();
-      if (!cleanId) return;
-
-      let sockets = onlineUsers.get(cleanId);
-      if (!sockets) {
-        sockets = new Set<string>();
-        onlineUsers.set(cleanId, sockets);
+  io.use(async (socket, next) => {
+    try {
+      let token = socket.handshake.auth?.token;
+      if (!token && socket.handshake.headers.authorization) {
+        const [scheme, value] = socket.handshake.headers.authorization.split(' ');
+        if (scheme === 'Bearer') token = value;
       }
-      sockets.add(socket.id);
+      if (typeof token !== 'string' || !token.trim()) {
+        return next(new Error('Authentication error: Missing token'));
+      }
 
-      socket.join(`user:${cleanId}`);
-      io.emit('online_users', Array.from(onlineUsers.keys()));
-      console.log(`[Socket.IO] User registered online: ${cleanId}`);
-    });
+      const decoded = jwt.verify(token.trim(), config.jwtSecret) as { id: string };
+      if (!isValidObjectId(decoded.id)) {
+        return next(new Error('Authentication error: Invalid user ID'));
+      }
+      const user = await User.findById(decoded.id).select('-password');
+      if (!user || user.status === 'inactive') {
+        return next(new Error('Authentication error: User not found or inactive'));
+      }
+      socket.data.user = user;
+      next();
+    } catch {
+      next(new Error('Authentication error: Invalid or expired token'));
+    }
+  });
 
-    socket.on('join_chat', (chatRoom: string) => {
-      socket.join(chatRoom);
-    });
+  io.on('connection', (socket: Socket) => {
+    const user = socket.data.user;
+    if (!user) {
+      socket.disconnect(true);
+      return;
+    }
+    const userId = user._id.toString();
+    let sockets = onlineUsers.get(userId);
+    if (!sockets) {
+      sockets = new Set<string>();
+      onlineUsers.set(userId, sockets);
+    }
+    sockets.add(socket.id);
+    socket.join(`user:${userId}`);
+    io.emit('online_users', Array.from(onlineUsers.keys()));
 
-    socket.on('send_message', async (data: { senderId: string; receiverId: string; content: string }) => {
+    socket.on('send_message', async (data: { receiverId: string; content: string }) => {
       try {
-        const { senderId, receiverId, content } = data;
-        if (!senderId || !receiverId || !content?.trim() || senderId === receiverId) {
+        const { receiverId, content } = data;
+        const senderId = user._id;
+        if (!isValidObjectId(receiverId)) {
+          socket.emit('message_error', { message: 'Invalid receiver ID format.' });
+          return;
+        }
+        if (senderId.toString() === receiverId) {
+          socket.emit('message_error', { message: 'Cannot send a message to yourself.' });
+          return;
+        }
+        const cleanContent = typeof content === 'string' ? content.trim() : '';
+        if (!cleanContent || cleanContent.length > 5000) {
+          socket.emit('message_error', { message: 'Message content must be between 1 and 5000 characters.' });
+          return;
+        }
+        const receiver = await User.findById(receiverId).select('status');
+        if (!receiver || receiver.status === 'inactive') {
+          socket.emit('message_error', { message: 'Receiver not found or inactive.' });
           return;
         }
         const msg = await Message.create({
           sender: senderId,
           receiver: receiverId,
-          content: content.trim(),
+          content: cleanContent,
           read: false,
         });
 
@@ -91,12 +130,16 @@ export const setupSocket = (io: Server): void => {
       }
     });
 
-    socket.on('typing', ({ senderId, receiverId }) => {
-      io.to(`user:${receiverId}`).emit('user_typing', { senderId });
+    socket.on('typing', ({ receiverId }: { receiverId: string }) => {
+      if (isValidObjectId(receiverId)) {
+        io.to(`user:${receiverId}`).emit('user_typing', { senderId: userId });
+      }
     });
 
-    socket.on('stop_typing', ({ senderId, receiverId }) => {
-      io.to(`user:${receiverId}`).emit('user_stopped_typing', { senderId });
+    socket.on('stop_typing', ({ receiverId }: { receiverId: string }) => {
+      if (isValidObjectId(receiverId)) {
+        io.to(`user:${receiverId}`).emit('user_stopped_typing', { senderId: userId });
+      }
     });
 
     socket.on('disconnect', () => {
@@ -110,8 +153,7 @@ export const setupSocket = (io: Server): void => {
         }
       }
       io.emit('online_users', Array.from(onlineUsers.keys()));
-      console.log(`[Socket.IO] Client disconnected: ${socket.id}`);
+      console.log(`[Socket.IO] Client disconnected: ${socket.id} (User: ${userId})`);
     });
   });
 };
-

@@ -20,6 +20,7 @@ import {
   SessionConflictError,
   withParticipantLocks,
 } from '../services/sessionBookingService';
+import { isValidObjectId } from '../utils/security';
 
 export const getSessions = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -75,6 +76,11 @@ export const createSession = async (req: AuthRequest, res: Response): Promise<vo
 
     if (!partnerId || !skill || !topic || !date || !time) {
       res.status(400).json({ success: false, message: 'Partner, skill, topic, date, and time are required.' });
+      return;
+    }
+
+    if (!isValidObjectId(partnerId)) {
+      res.status(400).json({ success: false, message: 'Invalid partner ID format.' });
       return;
     }
 
@@ -185,6 +191,11 @@ export const updateSessionStatus = async (req: AuthRequest, res: Response): Prom
     const { status } = req.body;
     const currentUserId = req.user?._id?.toString() || '';
     const isAdmin = req.user?.role === 'admin';
+
+    if (!isValidObjectId(id)) {
+      res.status(400).json({ success: false, message: 'Invalid session ID format.' });
+      return;
+    }
 
     if (!['upcoming', 'ongoing', 'completed', 'cancelled'].includes(status)) {
       res.status(400).json({ success: false, message: 'Invalid status.' });

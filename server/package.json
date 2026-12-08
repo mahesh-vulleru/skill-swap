@@ -17,7 +17,9 @@
     "test:ledger": "tsx --test src/test/atomicCreditLedger.test.ts",
     "test:settings": "tsx --test src/test/settings.test.ts",
     "test:analytics": "tsx --test src/test/platformAnalytics.test.ts",
-    "test:audit": "tsx --test src/test/auditLogs.test.ts"
+    "test:audit": "tsx --test src/test/auditLogs.test.ts",
+    "test:security": "tsx src/test/securityAuditTest.ts",
+    "test:security": "tsx src/test/securityAuditTest.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
@@ -40,4 +42,3 @@
     "typescript": "^5.8.2"
   }
 }
-

@@ -4,14 +4,22 @@ import { Session } from '../models/Session';
 import { CreditTransaction } from '../models/CreditTransaction';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { fetchPlatformAnalytics } from '../services/analyticsService';
+import { User } from '../models/User';
 
 export const getPlatformAnalytics = async (req: Request, res: Response): Promise<void> => {
   try {
     const analytics = await fetchPlatformAnalytics();
+    const credits = await User.aggregate([
+      { $group: { _id: null, total: { $sum: '$credits' } } },
+    ]);
 
     res.status(200).json({
       success: true,
       ...analytics,
+      stats: {
+        ...analytics.stats,
+        totalCreditsCirculation: credits[0]?.total || 0,
+      },
     });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message || 'Error fetching analytics.' });
@@ -85,4 +93,3 @@ export const getLearnerAnalytics = async (req: AuthRequest, res: Response): Prom
     res.status(500).json({ success: false, message: error.message || 'Error fetching learner analytics.' });
   }
 };
-

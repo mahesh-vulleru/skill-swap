@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { Message } from '../models/Message';
 import { User } from '../models/User';
 import { AuthRequest } from '../middleware/authMiddleware';
+import { isValidObjectId } from '../utils/security';
 
 export const getConversations = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -53,6 +54,11 @@ export const getMessagesWithUser = async (req: AuthRequest, res: Response): Prom
     const currentUserId = req.user?._id;
     const { userId } = req.params;
 
+    if (!isValidObjectId(userId)) {
+      res.status(400).json({ success: false, message: 'Invalid partner user ID.' });
+      return;
+    }
+
     if (!currentUserId) {
       res.status(401).json({ success: false, message: 'Unauthorized' });
       return;
@@ -90,16 +96,33 @@ export const sendMessage = async (req: AuthRequest, res: Response): Promise<void
       return;
     }
 
+    if (!isValidObjectId(receiverId)) {
+      res.status(400).json({ success: false, message: 'Invalid receiver ID format.' });
+      return;
+    }
+
     if (senderId && senderId.toString() === receiverId.toString()) {
       res.status(400).json({ success: false, message: 'Cannot send messages to yourself.' });
+      return;
+    }
+
+    const cleanContent = String(content).trim();
+    if (!cleanContent || cleanContent.length > 5000) {
+      res.status(400).json({ success: false, message: 'Message content must be between 1 and 5000 characters.' });
+      return;
+    }
+
+    const receiver = await User.findById(receiverId).select('status');
+    if (!receiver || receiver.status === 'inactive') {
+      res.status(404).json({ success: false, message: 'Recipient not found or inactive.' });
       return;
     }
 
     const message = await Message.create({
       sender: senderId,
       receiver: receiverId,
-      content,
-      attachmentUrl,
+      content: cleanContent,
+      attachmentUrl: attachmentUrl ? String(attachmentUrl).trim() : undefined,
       read: false,
     });
 

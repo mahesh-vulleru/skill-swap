@@ -19,6 +19,7 @@ export const ReviewsPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const paramSessionId = searchParams.get('sessionId');
   const paramPartnerId = searchParams.get('partnerId');
+  const paramRevieweeId = searchParams.get('revieweeId');
   const paramPartnerName = searchParams.get('partnerName');
   const paramSkill = searchParams.get('skill');
 
@@ -27,10 +28,10 @@ export const ReviewsPage: React.FC = () => {
 
   const [reviews, setReviews] = useState<IReview[]>([]);
   const [partners, setPartners] = useState<IUser[]>([]);
-  const [isModalOpen, setIsModalOpen] = useState(Boolean(paramSessionId || paramPartnerId));
+  const [isModalOpen, setIsModalOpen] = useState(Boolean(paramSessionId || paramPartnerId || paramRevieweeId));
 
   // Review Form state
-  const [selectedRevieweeId, setSelectedRevieweeId] = useState(paramPartnerId || '');
+  const [selectedRevieweeId, setSelectedRevieweeId] = useState(paramPartnerId || paramRevieweeId || '');
   const [rating, setRating] = useState(5);
   const [hoverRating, setHoverRating] = useState<number | null>(null);
   const [feedback, setFeedback] = useState('');
@@ -55,10 +56,11 @@ export const ReviewsPage: React.FC = () => {
     api.get('/users').then((res) => {
       if (res.data?.success) {
         let others = (res.data.users || []).filter((u: IUser) => u._id !== user?._id);
-        if (paramPartnerId && !others.some((u: IUser) => u._id === paramPartnerId)) {
+        const selectedPartnerId = paramPartnerId || paramRevieweeId;
+        if (selectedPartnerId && !others.some((u: IUser) => u._id === selectedPartnerId)) {
           others = [
             {
-              _id: paramPartnerId,
+              _id: selectedPartnerId,
               name: paramPartnerName || 'Session Partner',
               role: 'user',
             } as unknown as IUser,
@@ -66,12 +68,15 @@ export const ReviewsPage: React.FC = () => {
           ];
         }
         setPartners(others);
-        if (!selectedRevieweeId && others.length > 0) {
+        if (selectedPartnerId) {
+          setSelectedRevieweeId(selectedPartnerId);
+          setIsModalOpen(true);
+        } else if (!selectedRevieweeId && others.length > 0) {
           setSelectedRevieweeId(others[0]._id);
         }
       }
     });
-  }, [user, paramPartnerId]);
+  }, [user, paramPartnerId, paramRevieweeId]);
 
   const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();

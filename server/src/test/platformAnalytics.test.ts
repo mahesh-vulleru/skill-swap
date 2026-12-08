@@ -278,6 +278,7 @@ test('getPlatformAnalytics controller preserves response shape with live aggrega
       completedSessions: 1,
       totalSkills: 2,
       avgRating: 4.75,
+      totalCreditsCirculation: 0,
     });
     assert.equal(res.body.monthlyActivity.length, 6);
     assert.equal(res.body.monthlyActivity[5].exchanges, 2);
