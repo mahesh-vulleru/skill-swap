@@ -24,7 +24,7 @@ import { Breadcrumbs } from '../../components/common/Breadcrumbs';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../services/api';
 import { ISession } from '../../types';
-import { TopMatchedMentorsCard } from './components/TopMatchedMentorsCard';
+import { MatchedMentorsWidget } from './components/MatchedMentorsWidget';
 import { LearningProgressChart } from './components/LearningProgressChart';
 import { NextSessionCountdownCard } from './components/NextSessionCountdownCard';
 import { QuickActionsCard } from './components/QuickActionsCard';
@@ -256,7 +256,7 @@ export const LearnerDashboardPage: React.FC = () => {
             <LearningProgressChart />
 
             {/* Top Matched Mentors */}
-            <TopMatchedMentorsCard />
+            <MatchedMentorsWidget />
           </div>
 
           {/* Right Col: Next Session Countdown & Upcoming Study Sessions */}
