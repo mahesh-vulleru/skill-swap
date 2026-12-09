@@ -11,6 +11,7 @@ import {
   Flag,
   Bell,
   Activity,
+  Coins,
   HelpCircle,
   LogOut,
   X,
@@ -78,6 +79,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     { label: 'Reports', to: '/admin/reports', icon: Flag },
     { label: 'Notifications', to: '/admin/notifications', icon: Bell },
     { label: 'System Health', to: '/admin/health', icon: Activity },
+    { label: 'Credits & Ledger', to: '/admin/credits', icon: Coins },
   ];
 
   const getNavItemClass = (isActive: boolean) =>
