@@ -177,6 +177,7 @@ export const PlatformAnalyticsCard: React.FC<PlatformAnalyticsCardProps> = ({
       aria-label="Platform Growth Chart"
       className={`bg-white border border-stone-200/80 rounded-2xl p-5 sm:p-6 shadow-sm ${className}`}
     >
+      {/* Header row */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-stone-100">
         <div className="flex items-start gap-3">
           <div className="w-10 h-10 rounded-xl bg-[#1B3D36]/10 text-[#1B3D36] flex items-center justify-center shrink-0">
@@ -218,6 +219,7 @@ export const PlatformAnalyticsCard: React.FC<PlatformAnalyticsCardProps> = ({
         </div>
       </div>
 
+      {/* Period Summary + Interactive Series Legend */}
       <div className="flex flex-wrap items-center justify-between gap-3 mt-4 mb-3">
         <div className="flex flex-wrap items-center gap-2">
           {SERIES_CONFIG.map((series) => {
@@ -248,6 +250,7 @@ export const PlatformAnalyticsCard: React.FC<PlatformAnalyticsCardProps> = ({
         </div>
       </div>
 
+      {/* Chart / Skeleton / Error / Empty Body */}
       {loading ? (
         <div
           aria-label="Loading platform growth chart"

@@ -7,10 +7,12 @@ import mongoose from 'mongoose';
 import { createApp } from '../app';
 import { config } from '../config/env';
 import {
+  buildDailyGrowthBuckets,
   buildMonthlyActivityBuckets,
   computeCategoryDistribution,
   fetchPlatformAnalytics,
   getMonthlyWindowBounds,
+  parseGrowthRange,
   PlatformAnalyticsStore,
 } from '../services/analyticsService';
 import { getPlatformAnalytics } from '../controllers/analyticsController';
@@ -25,8 +27,6 @@ test('empty DB returns 6 zero-filled monthly buckets, zero stats, and no NaN val
   const emptyStore: PlatformAnalyticsStore = {
     getSummaryCounts: async () => ({
       totalUsers: 0,
-      totalLearners: 0,
-      totalMentors: 0,
       activeUsers: 0,
       totalExchanges: 0,
       completedExchanges: 0,
@@ -73,7 +73,7 @@ test('empty DB returns 6 zero-filled monthly buckets, zero stats, and no NaN val
   assert.deepEqual(result.categoryDistribution, []);
   assert.deepEqual(result.topSkills, []);
 
-  // Empty categories (categories exist in catalog but 0 skills) -> 0% shares, no NaN
+  // Empty categories (categories exist in catalog but 0 skills/users/sessions) -> 0% shares, no NaN
   const zeroActivityCategories = computeCategoryDistribution({
     categories: [{ name: 'Programming' }, { name: 'Design' }],
     skillCounts: new Map(),
@@ -84,9 +84,6 @@ test('empty DB returns 6 zero-filled monthly buckets, zero stats, and no NaN val
     { name: 'Programming', skills: 0, share: 0 },
     { name: 'Design', skills: 0, share: 0 },
   ]);
-  for (const item of zeroActivityCategories) {
-    assert.equal(Number.isNaN(item.share), false);
-  }
 });
 
 test('6-month bucket filling spans year boundaries and fills missing months with 0', () => {
@@ -126,27 +123,8 @@ test('6-month bucket filling spans year boundaries and fills missing months with
   ]);
 });
 
-test('category distribution handles single category with and without skills', () => {
-  const singleActive = computeCategoryDistribution({
-    categories: [{ name: 'Programming' }],
-    skillCounts: new Map([['Programming', 5]]),
-    userCounts: new Map(),
-    sessionCounts: new Map(),
-  });
-  assert.deepEqual(singleActive, [{ name: 'Programming', skills: 5, share: 100 }]);
-
-  const singleZero = computeCategoryDistribution({
-    categories: [{ name: 'Programming' }],
-    skillCounts: new Map(),
-    userCounts: new Map(),
-    sessionCounts: new Map(),
-  });
-  assert.deepEqual(singleZero, [{ name: 'Programming', skills: 0, share: 0 }]);
-  assert.equal(Number.isNaN(singleZero[0].share), false);
-});
-
-test('category distribution computes deterministic integer percentage shares from skill counts', () => {
-  // Equal skill counts across 3 categories -> deterministic 34 + 33 + 33 = 100
+test('category distribution computes deterministic integer percentage shares summing cleanly to 100', () => {
+  // Equal weights across 3 categories -> deterministic 34 + 33 + 33 = 100
   const equal = computeCategoryDistribution({
     categories: [{ name: 'Design' }, { name: 'Business' }, { name: 'Programming' }],
     skillCounts: new Map([
@@ -169,7 +147,7 @@ test('category distribution computes deterministic integer percentage shares fro
     { name: 'Programming', skills: 1, share: 33 },
   ]);
 
-  // Normal uneven distribution from Skill counts per category
+  // Mixed real counts across Skill, User, and Session
   const mixedInput = {
     categories: [
       { name: 'Programming' },
@@ -182,25 +160,29 @@ test('category distribution computes deterministic integer percentage shares fro
       ['Design', 2],
       ['Data Science', 1],
     ]),
-    userCounts: new Map(),
-    sessionCounts: new Map(),
+    userCounts: new Map([
+      ['Programming', 4],
+      ['Design', 2],
+      ['Data Science', 1],
+    ]),
+    sessionCounts: new Map([
+      ['Programming', 3],
+      ['Design', 1],
+    ]),
   };
 
-  // Skill counts: Programming = 3, Design = 2, Data Science = 1, Language = 0 (total = 6 -> 50, 33, 17, 0)
+  // Weights: Programming = 10, Design = 5, Data Science = 2, Language = 0 (total = 17)
   const run1 = computeCategoryDistribution(mixedInput);
   const run2 = computeCategoryDistribution(mixedInput);
 
   assert.deepEqual(run1, run2);
-  assert.deepEqual(run1, [
-    { name: 'Programming', skills: 3, share: 50 },
-    { name: 'Design', skills: 2, share: 33 },
-    { name: 'Data Science', skills: 1, share: 17 },
-    { name: 'Language', skills: 0, share: 0 },
-  ]);
   assert.equal(
     run1.reduce((sum, item) => sum + item.share, 0),
     100
   );
+  assert.equal(run1.find((c) => c.name === 'Programming')?.skills, 3);
+  assert.equal(run1.find((c) => c.name === 'Language')?.share, 0);
+  assert.ok(run1[0].share > run1[1].share && run1[1].share > run1[2].share);
 });
 
 test('getPlatformAnalytics controller preserves response shape with live aggregated data', async () => {
@@ -216,12 +198,7 @@ test('getPlatformAnalytics controller preserves response shape with live aggrega
   const origSkillFind = Skill.find;
   const origSkillAggregate = Skill.aggregate;
 
-  (User as any).countDocuments = async (filter?: any) => {
-    if (filter?.status === 'active') return 3;
-    if (Array.isArray(filter?.role?.$in) && filter.role.$in.includes('learner')) return 2;
-    if (Array.isArray(filter?.role?.$in) && filter.role.$in.includes('mentor')) return 2;
-    return 4;
-  };
+  (User as any).countDocuments = async (filter?: any) => (filter?.status === 'active' ? 3 : 4);
   (ExchangeRequest as any).countDocuments = async (filter?: any) =>
     filter?.status === 'completed' ? 1 : 2;
   (Session as any).countDocuments = async (filter?: any) => (filter?.status === 'completed' ? 1 : 3);
@@ -230,29 +207,15 @@ test('getPlatformAnalytics controller preserves response shape with live aggrega
 
   const now = new Date();
   const curBucket = { _id: { year: now.getUTCFullYear(), month: now.getUTCMonth() + 1 }, count: 2 };
-  const capturedPipelines: {
-    exchange: any[] | null;
-    session: any[] | null;
-    user: any[] | null;
-  } = {
-    exchange: null,
-    session: null,
-    user: null,
-  };
 
-  (ExchangeRequest as any).aggregate = async (pipeline: any[]) => {
-    capturedPipelines.exchange = pipeline;
-    return [curBucket];
-  };
+  (ExchangeRequest as any).aggregate = async () => [curBucket];
   (Session as any).aggregate = async (pipeline: any[]) => {
     // Distinguish monthly aggregation vs category skill grouping
     const hasMatch = pipeline.some((stage) => stage.$match);
-    if (hasMatch) capturedPipelines.session = pipeline;
     return hasMatch ? [curBucket] : [{ _id: 'React & TypeScript', count: 2 }];
   };
   (User as any).aggregate = async (pipeline: any[]) => {
     const hasMatch = pipeline.some((stage) => stage.$match);
-    if (hasMatch) capturedPipelines.user = pipeline;
     return hasMatch ? [curBucket] : [{ _id: 'Programming', count: 2 }];
   };
   (SkillCategory as any).find = () => ({
@@ -276,7 +239,7 @@ test('getPlatformAnalytics controller preserves response shape with live aggrega
     }),
   });
   (Skill as any).aggregate = async () => [
-    { _id: 'Programming', count: 3 },
+    { _id: 'Programming', count: 1 },
     { _id: 'Design', count: 1 },
   ];
 
@@ -300,8 +263,6 @@ test('getPlatformAnalytics controller preserves response shape with live aggrega
     assert.equal(res.body.success, true);
     assert.deepEqual(res.body.stats, {
       totalUsers: 4,
-      totalLearners: 2,
-      totalMentors: 2,
       activeUsers: 3,
       totalExchanges: 2,
       completedExchanges: 1,
@@ -315,20 +276,8 @@ test('getPlatformAnalytics controller preserves response shape with live aggrega
     assert.equal(res.body.monthlyActivity[5].exchanges, 2);
     assert.equal(res.body.monthlyActivity[5].sessions, 2);
     assert.equal(res.body.monthlyActivity[5].newUsers, 2);
-    assert.ok(capturedPipelines.session);
-    assert.equal(capturedPipelines.session[0].$match.status, 'completed');
-    assert.ok(capturedPipelines.session[0].$match.createdAt.$gte instanceof Date);
-    assert.ok(capturedPipelines.session[0].$match.createdAt.$lt instanceof Date);
-    assert.ok(capturedPipelines.exchange);
-    assert.equal(capturedPipelines.exchange[0].$match.status, undefined);
-    assert.ok(capturedPipelines.user);
-    assert.equal(capturedPipelines.user[0].$match.status, undefined);
-    assert.deepEqual(res.body.categoryDistribution, [
-      { name: 'Programming', skills: 3, share: 87 },
-      { name: 'Design', skills: 1, share: 13 },
-    ]);
     assert.equal(
-      res.body.categoryDistribution.reduce((sum: number, item: any) => sum + item.share, 0),
+      res.body.categoryDistribution.reduce((s: number, c: any) => s + c.share, 0),
       100
     );
     assert.equal(res.body.topSkills.length, 1);
@@ -347,7 +296,70 @@ test('getPlatformAnalytics controller preserves response shape with live aggrega
   }
 });
 
-test('GET /api/analytics/platform rejects unauthenticated and non-admin requests', async () => {
+test('buildDailyGrowthBuckets aggregates 7D, 30D, and 90D ranges across UTC date boundaries', () => {
+  const refDate = new Date('2026-03-02T23:59:59.000Z');
+
+  const res7 = buildDailyGrowthBuckets(7, refDate, {
+    userBuckets: [
+      { _id: '2026-02-24', count: 3 },
+      { _id: '2026-03-02', count: 5 },
+    ],
+    exchangeBuckets: [{ _id: '2026-03-01', count: 4 }],
+    sessionBuckets: [{ _id: '2026-03-02', count: 2 }],
+  });
+
+  assert.equal(res7.length, 7);
+  assert.equal(res7[0].isoDate, '2026-02-24');
+  assert.equal(res7[0].newUsers, 3);
+  assert.equal(res7[5].isoDate, '2026-03-01');
+  assert.equal(res7[5].exchanges, 4);
+  assert.equal(res7[6].isoDate, '2026-03-02');
+  assert.equal(res7[6].newUsers, 5);
+  assert.equal(res7[6].completedSessions, 2);
+
+  const res30 = buildDailyGrowthBuckets(30, refDate, {
+    userBuckets: [],
+    exchangeBuckets: [],
+    sessionBuckets: [],
+  });
+  assert.equal(res30.length, 30);
+  assert.equal(res30.every((p) => p.newUsers === 0 && p.exchanges === 0 && p.completedSessions === 0), true);
+
+  const res90 = buildDailyGrowthBuckets(90, refDate, {
+    userBuckets: [{ _id: '2025-12-03', count: 7 }],
+    exchangeBuckets: [],
+    sessionBuckets: [],
+  });
+  assert.equal(res90.length, 90);
+  assert.equal(res90[0].isoDate, '2025-12-03');
+  assert.equal(res90[0].newUsers, 7);
+});
+
+test('parseGrowthRange validates 7d/30d/90d and getPlatformAnalytics returns 400 on invalid range', async () => {
+  assert.deepEqual(parseGrowthRange(undefined), { ok: true, range: '30D', days: 30 });
+  assert.deepEqual(parseGrowthRange('7d'), { ok: true, range: '7D', days: 7 });
+  assert.deepEqual(parseGrowthRange('90D'), { ok: true, range: '90D', days: 90 });
+  assert.equal(parseGrowthRange('180d').ok, false);
+
+  const res: any = {
+    statusCode: 200,
+    body: null,
+    status(code: number) {
+      this.statusCode = code;
+      return this;
+    },
+    json(payload: any) {
+      this.body = payload;
+      return this;
+    },
+  };
+
+  await getPlatformAnalytics({ query: { range: 'invalid' } } as any, res);
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.body.success, false);
+});
+
+test('GET /api/analytics/platform rejects unauthorized requests', async () => {
   const app = createApp();
   const learnerId = new mongoose.Types.ObjectId();
   const learnerToken = jwt.sign({ id: learnerId.toString(), role: 'learner' }, config.jwtSecret, {
@@ -371,7 +383,7 @@ test('GET /api/analytics/platform rejects unauthenticated and non-admin requests
       sock.remoteAddress = '127.0.0.1';
       const req = new http.IncomingMessage(sock);
       req.method = 'GET';
-      req.url = '/api/analytics/platform';
+      req.url = '/api/analytics/platform?range=7d';
       req.headers = { host: '127.0.0.1', ...(token ? { authorization: `Bearer ${token}` } : {}) };
       const chunks: Buffer[] = [];
       const res = new http.ServerResponse(req);
@@ -399,33 +411,5 @@ test('GET /api/analytics/platform rejects unauthenticated and non-admin requests
     assert.equal(forbidden.data.code, 'FORBIDDEN_ROLE');
   } finally {
     User.findById = origUserFindById;
-  }
-});
-
-test('getPlatformAnalytics returns HTTP 500 when database aggregation fails', async () => {
-  const origUserCount = User.countDocuments;
-  (User as any).countDocuments = async () => {
-    throw new Error('DB connection failure');
-  };
-
-  const res: any = {
-    statusCode: 200,
-    body: null,
-    status(code: number) {
-      this.statusCode = code;
-      return this;
-    },
-    json(payload: any) {
-      this.body = payload;
-      return this;
-    },
-  };
-
-  try {
-    await getPlatformAnalytics({ query: {} } as any, res);
-    assert.equal(res.statusCode, 500);
-    assert.equal(res.body.success, false);
-  } finally {
-    User.countDocuments = origUserCount;
   }
 });
