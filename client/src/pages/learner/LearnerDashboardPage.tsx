@@ -30,6 +30,7 @@ import { NextSessionCountdownCard } from './components/NextSessionCountdownCard'
 import { LearnerExchangesCard } from './components/LearnerExchangesCard';
 import { QuickActionsCard } from './components/QuickActionsCard';
 import { LearnerNotificationsCard } from './components/LearnerNotificationsCard';
+import { SavedMentorsCard } from './components/SavedMentorsCard';
 
 export const LearnerDashboardPage: React.FC = () => {
   const { user } = useAuth();
@@ -394,6 +395,9 @@ export const LearnerDashboardPage: React.FC = () => {
 
             {/* Top Matched Mentors */}
             <MatchedMentorsWidget />
+
+            {/* Saved Mentors */}
+            <SavedMentorsCard />
           </div>
 
           {/* Right Col: Next Session Countdown & Upcoming Study Sessions */}
