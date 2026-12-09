@@ -13,8 +13,9 @@
     "test:growth": "node ../server/node_modules/tsx/dist/cli.mjs --test tests/platformGrowthChart.test.tsx",
     "test:announcements": "node ../server/node_modules/tsx/dist/cli.mjs --test tests/announcements.test.tsx",
     "test:support": "node ../server/node_modules/tsx/dist/cli.mjs --test tests/supportTickets.test.tsx",
+    "test:reviews": "node ../server/node_modules/tsx/dist/cli.mjs --test tests/sessionReviews.test.tsx",
     "test:moderation": "node ../server/node_modules/tsx/dist/cli.mjs --test src/pages/admin/AdminModerationPage.test.tsx",
-    "test": "npm run test:dashboard && npm run test:skills && npm run test:kpis && npm run test:growth && npm run test:announcements && npm run test:support && npm run test:moderation"
+    "test": "npm run test:dashboard && npm run test:skills && npm run test:kpis && npm run test:growth && npm run test:announcements && npm run test:support && npm run test:reviews && npm run test:moderation"
   },
   "dependencies": {
     "axios": "^1.7.9",
