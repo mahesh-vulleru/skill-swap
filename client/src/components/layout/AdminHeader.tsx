@@ -19,6 +19,7 @@ import {
   HelpCircle,
   ArrowRight,
   KeyRound,
+  Plug,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -103,6 +104,13 @@ const QUICK_SEARCH_ROUTES: QuickSearchEntry[] = [
     to: '/admin/roles',
     keywords: 'roles permissions rbac access control super admin moderator',
     icon: KeyRound,
+  },
+  {
+    label: 'Integrations',
+    description: 'Manage OAuth connectors, webhooks, and delivery logs',
+    to: '/admin/integrations',
+    keywords: 'integrations webhooks google zoom sendgrid stripe github slack',
+    icon: Plug,
   },
   {
     label: 'Admin Help',
