@@ -23,6 +23,7 @@ import {
   Calendar,
   Coins,
   Megaphone,
+  LifeBuoy,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -135,6 +136,13 @@ const QUICK_SEARCH_ROUTES: QuickSearchEntry[] = [
     to: '/admin/announcements',
     keywords: 'announcements broadcasts banner maintenance feature update',
     icon: Megaphone,
+  },
+  {
+    label: 'Support & Help Desk',
+    description: 'Respond to user inquiries, resolve disputes, and track ticket SLAs',
+    to: '/admin/support',
+    keywords: 'support desk tickets help dispute refund',
+    icon: LifeBuoy,
   },
   {
     label: 'Admin Help',
