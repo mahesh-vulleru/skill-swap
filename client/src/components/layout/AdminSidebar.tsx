@@ -10,6 +10,8 @@ import {
   Settings,
   Flag,
   Bell,
+  Activity,
+  KeyRound,
   HelpCircle,
   LogOut,
   X,
@@ -76,6 +78,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     { label: 'Platform Settings', to: '/admin/settings', icon: Settings },
     { label: 'Reports', to: '/admin/reports', icon: Flag },
     { label: 'Notifications', to: '/admin/notifications', icon: Bell },
+    { label: 'System Health', to: '/admin/health', icon: Activity },
+    { label: 'Roles & Permissions', to: '/admin/roles', icon: KeyRound },
   ];
 
   const getNavItemClass = (isActive: boolean) =>

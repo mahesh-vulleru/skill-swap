@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Trash2, Edit2, CheckCircle2, XCircle } from 'lucide-react';
+import { Search, Trash2, Edit2, CheckCircle2, XCircle, UserPlus, Users, Shield, Award, GraduationCap } from 'lucide-react';
 import { AdminHeader } from '../../components/layout/AdminHeader';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
@@ -28,6 +28,14 @@ export const UserManagementPage: React.FC = () => {
   const [editRole, setEditRole] = useState<UserRole>('learner_mentor');
   const [editCredits, setEditCredits] = useState<number>(30);
   const [editStatus, setEditStatus] = useState<'active' | 'inactive'>('active');
+
+  // Add User Modal State
+  const [addOpen, setAddOpen] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [newRole, setNewRole] = useState<UserRole>('learner');
+  const [creatingUser, setCreatingUser] = useState(false);
 
   // Delete User Confirmation State
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -88,6 +96,32 @@ export const UserManagementPage: React.FC = () => {
     setDeleteConfirmOpen(true);
   };
 
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreatingUser(true);
+    try {
+      const res = await api.post('/admin/users', {
+        name: newName,
+        email: newEmail,
+        password: newPassword,
+        role: newRole,
+      });
+      if (res.data?.success) {
+        toastSuccess('User created successfully');
+        setAddOpen(false);
+        setNewName('');
+        setNewEmail('');
+        setNewPassword('');
+        setNewRole('learner');
+        fetchUsers();
+      }
+    } catch (err: any) {
+      toastError(err?.response?.data?.message || err.message || 'Error creating user');
+    } finally {
+      setCreatingUser(false);
+    }
+  };
+
   const handleConfirmDelete = async () => {
     if (!userToDelete) return;
     try {
@@ -118,6 +152,79 @@ export const UserManagementPage: React.FC = () => {
             { label: 'User Management' },
           ]}
         />
+
+        {/* Admin User Summary + Role Summary Cards */}
+        {(() => {
+          const totalCount = users.length;
+          const activeCount = users.filter((u) => u.status === 'active').length;
+          const inactiveCount = users.filter((u) => u.status !== 'active').length;
+          const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+          const new30dCount = users.filter(
+            (u) => u.createdAt && new Date(u.createdAt).getTime() >= cutoff
+          ).length;
+
+          const roleBuckets = [
+            { label: 'Admin', count: users.filter((u) => u.role === 'admin').length, icon: Shield, color: 'bg-amber-50 text-amber-800 border-amber-200/70' },
+            { label: 'Dual Role', count: users.filter((u) => u.role === 'learner_mentor').length, icon: Users, color: 'bg-sky-50 text-sky-800 border-sky-200/70' },
+            { label: 'Mentor', count: users.filter((u) => u.role === 'mentor').length, icon: Award, color: 'bg-emerald-50 text-emerald-800 border-emerald-200/70' },
+            { label: 'Learner', count: users.filter((u) => u.role === 'learner').length, icon: GraduationCap, color: 'bg-lime-50 text-lime-800 border-lime-200/70' },
+          ];
+
+          return (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <Card className="p-5 bg-white">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-sm font-bold text-[#1B3D36]">User Summary</h3>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    leftIcon={<UserPlus className="w-4 h-4" />}
+                    onClick={() => setAddOpen(true)}
+                  >
+                    Add User
+                  </Button>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="p-3 rounded-xl bg-[#FAF6EF] border border-stone-200/70">
+                    <div className="text-xl font-extrabold text-[#1B3D36]">{totalCount}</div>
+                    <div className="text-[11px] font-medium text-stone-500">Total Users</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200/70">
+                    <div className="text-xl font-extrabold text-emerald-800">{activeCount}</div>
+                    <div className="text-[11px] font-medium text-emerald-700">Active Users</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-sky-50 border border-sky-200/70">
+                    <div className="text-xl font-extrabold text-sky-800">+{new30dCount}</div>
+                    <div className="text-[11px] font-medium text-sky-700">New (30D)</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200/70">
+                    <div className="text-xl font-extrabold text-rose-800">{inactiveCount}</div>
+                    <div className="text-[11px] font-medium text-rose-700">Inactive</div>
+                  </div>
+                </div>
+              </Card>
+
+              <Card className="p-5 bg-white">
+                <h3 className="text-sm font-bold text-[#1B3D36] mb-3">User Roles Summary</h3>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {roleBuckets.map((rb) => {
+                    const Icon = rb.icon;
+                    const pct = totalCount > 0 ? ((rb.count / totalCount) * 100).toFixed(1) : '0.0';
+                    return (
+                      <div key={rb.label} className={`p-3 rounded-xl border text-center ${rb.color}`}>
+                        <Icon className="w-4 h-4 mx-auto mb-1" />
+                        <div className="text-lg font-extrabold">{rb.count}</div>
+                        <div className="text-[11px] font-semibold">{rb.label}</div>
+                        <div className="text-[10px] opacity-75">{pct}%</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </Card>
+            </div>
+          );
+        })()}
 
         {/* Search & Filter Controls */}
         <div className="p-4 bg-white rounded-2xl border border-stone-200/80 shadow-sm flex flex-col md:flex-row items-center justify-between gap-3 sm:gap-4">
@@ -307,6 +414,55 @@ export const UserManagementPage: React.FC = () => {
             </Button>
             <Button type="submit" variant="primary">
               Save Changes
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Add User Modal */}
+      <Modal
+        isOpen={addOpen}
+        onClose={() => setAddOpen(false)}
+        title="Add New Platform User"
+      >
+        <form onSubmit={handleCreateUser} className="space-y-4">
+          <Input
+            label="Full Name"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            required
+          />
+          <Input
+            label="Email Address"
+            type="email"
+            value={newEmail}
+            onChange={(e) => setNewEmail(e.target.value)}
+            required
+          />
+          <Input
+            label="Initial Password"
+            type="password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            required
+          />
+          <Select
+            label="Assigned Role"
+            value={newRole}
+            onChange={(e) => setNewRole(e.target.value as UserRole)}
+            options={[
+              { value: 'learner', label: 'Learner' },
+              { value: 'mentor', label: 'Mentor' },
+              { value: 'learner_mentor', label: 'Learner & Mentor' },
+              { value: 'admin', label: 'Administrator' },
+            ]}
+          />
+          <div className="pt-2 flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => setAddOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" isLoading={creatingUser}>
+              Create User
             </Button>
           </div>
         </form>

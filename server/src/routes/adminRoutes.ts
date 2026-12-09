@@ -1,10 +1,12 @@
 import { Router } from 'express';
 import {
   getAllUsersAdmin,
+  createUserAdmin,
   updateUserStatusAdmin,
   deleteUserAdmin,
   getModerationReportsAdmin,
   updateModerationReportAdmin,
+  getSystemHealthAdmin,
 } from '../controllers/adminController';
 import { getReportsAdmin, updateReportAdmin } from '../controllers/reportController';
 import { getPlatformSettingsAdmin, updatePlatformSettingsAdmin } from '../controllers/settingsController';
@@ -18,8 +20,11 @@ router.use(authenticate);
 router.use(requireRole(['admin']));
 
 router.get('/users', getAllUsersAdmin);
+router.post('/users', createUserAdmin);
 router.put('/users/:id', updateUserStatusAdmin);
 router.delete('/users/:id', deleteUserAdmin);
+
+router.get('/health', getSystemHealthAdmin);
 
 router.get('/reports', getReportsAdmin);
 router.put('/reports/:id', updateReportAdmin);

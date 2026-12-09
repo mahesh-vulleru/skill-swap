@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { BarChart3 } from 'lucide-react';
+import { BarChart3, AlertCircle, RefreshCw, TrendingUp } from 'lucide-react';
 import {
   AreaChart,
   Area,
@@ -13,6 +13,7 @@ import {
 export type AnalyticsTimeRange = '7D' | '30D' | '90D';
 
 export interface PlatformTrendPoint {
+  isoDate?: string;
   date: string;
   newUsers: number;
   exchanges: number;
@@ -20,14 +21,20 @@ export interface PlatformTrendPoint {
 }
 
 export interface PlatformAnalyticsCardProps {
-  /** Optional custom trend data keyed by time range ('7D' | '30D' | '90D'). */
-  dataByRange?: Partial<Record<AnalyticsTimeRange, PlatformTrendPoint[]>>;
-  /** Initial selected time range (defaults to '30D'). */
+  /** Live time-series points returned by /api/analytics/platform?range=... */
+  growthSeries?: PlatformTrendPoint[];
+  /** Controlled active time range. */
+  range?: AnalyticsTimeRange;
+  /** Initial selected time range when uncontrolled (defaults to '30D'). */
   defaultRange?: AnalyticsTimeRange;
-  /** Optional callback fired when user switches time range. */
+  /** Callback fired when user switches time range (7D, 30D, 90D). */
   onRangeChange?: (range: AnalyticsTimeRange) => void;
   /** Loading state skeleton. */
   loading?: boolean;
+  /** Error message when analytics fetch fails. */
+  error?: string | null;
+  /** Retry callback for error or empty states. */
+  onRetry?: () => void;
   /** Optional wrapper classes. */
   className?: string;
 }
@@ -44,62 +51,35 @@ interface SeriesConfig {
 const SERIES_CONFIG: SeriesConfig[] = [
   {
     key: 'newUsers',
-    label: 'New Users',
-    color: '#0F172A',
-    gradientId: 'platformAnalyticsNewUsers',
+    label: 'New Registrations',
+    color: '#1B3D36',
+    gradientId: 'platformGrowthNewUsers',
   },
   {
     key: 'exchanges',
-    label: 'Exchanges',
+    label: 'Skill Exchanges',
     color: '#D9822B',
-    gradientId: 'platformAnalyticsExchanges',
+    gradientId: 'platformGrowthExchanges',
   },
   {
     key: 'completedSessions',
     label: 'Completed Sessions',
-    color: '#6366F1',
-    gradientId: 'platformAnalyticsSessions',
+    color: '#4F46E5',
+    gradientId: 'platformGrowthSessions',
   },
 ];
 
-const TIME_RANGES: AnalyticsTimeRange[] = ['7D', '30D', '90D'];
-const Y_AXIS_TICKS = [0, 100, 200, 300, 400, 500];
+const TIME_RANGES: Array<{ value: AnalyticsTimeRange; label: string }> = [
+  { value: '7D', label: '7 Days' },
+  { value: '30D', label: '30 Days' },
+  { value: '90D', label: '90 Days' },
+];
 
-const DEFAULT_TREND_DATA: Record<AnalyticsTimeRange, PlatformTrendPoint[]> = {
-  '7D': [
-    { date: 'Dec 1', newUsers: 215, exchanges: 318, completedSessions: 142 },
-    { date: 'Dec 2', newUsers: 242, exchanges: 344, completedSessions: 165 },
-    { date: 'Dec 3', newUsers: 230, exchanges: 332, completedSessions: 158 },
-    { date: 'Dec 4', newUsers: 268, exchanges: 376, completedSessions: 184 },
-    { date: 'Dec 5', newUsers: 294, exchanges: 412, completedSessions: 205 },
-    { date: 'Dec 6', newUsers: 282, exchanges: 398, completedSessions: 196 },
-    { date: 'Dec 7', newUsers: 318, exchanges: 446, completedSessions: 224 },
-  ],
-  '30D': [
-    { date: 'Nov 7', newUsers: 138, exchanges: 205, completedSessions: 92 },
-    { date: 'Nov 10', newUsers: 154, exchanges: 224, completedSessions: 104 },
-    { date: 'Nov 13', newUsers: 149, exchanges: 218, completedSessions: 99 },
-    { date: 'Nov 16', newUsers: 176, exchanges: 256, completedSessions: 118 },
-    { date: 'Nov 19', newUsers: 198, exchanges: 288, completedSessions: 136 },
-    { date: 'Nov 22', newUsers: 192, exchanges: 279, completedSessions: 129 },
-    { date: 'Nov 25', newUsers: 226, exchanges: 325, completedSessions: 152 },
-    { date: 'Nov 28', newUsers: 248, exchanges: 356, completedSessions: 168 },
-    { date: 'Dec 1', newUsers: 239, exchanges: 342, completedSessions: 161 },
-    { date: 'Dec 4', newUsers: 278, exchanges: 396, completedSessions: 192 },
-    { date: 'Dec 7', newUsers: 318, exchanges: 446, completedSessions: 224 },
-  ],
-  '90D': [
-    { date: 'Sep 9', newUsers: 84, exchanges: 128, completedSessions: 56 },
-    { date: 'Sep 19', newUsers: 102, exchanges: 152, completedSessions: 68 },
-    { date: 'Sep 29', newUsers: 118, exchanges: 176, completedSessions: 79 },
-    { date: 'Oct 9', newUsers: 135, exchanges: 204, completedSessions: 91 },
-    { date: 'Oct 19', newUsers: 158, exchanges: 236, completedSessions: 108 },
-    { date: 'Oct 29', newUsers: 174, exchanges: 262, completedSessions: 121 },
-    { date: 'Nov 8', newUsers: 196, exchanges: 294, completedSessions: 138 },
-    { date: 'Nov 18', newUsers: 232, exchanges: 340, completedSessions: 162 },
-    { date: 'Nov 28', newUsers: 268, exchanges: 388, completedSessions: 186 },
-    { date: 'Dec 7', newUsers: 318, exchanges: 446, completedSessions: 224 },
-  ],
+export const hasGrowthSeriesData = (series?: PlatformTrendPoint[]): boolean => {
+  if (!Array.isArray(series) || series.length === 0) return false;
+  return series.some(
+    (pt) => pt.newUsers > 0 || pt.exchanges > 0 || pt.completedSessions > 0
+  );
 };
 
 interface CustomTooltipProps {
@@ -117,8 +97,8 @@ const AnalyticsTooltip: React.FC<CustomTooltipProps> = ({ active, payload, label
   if (!active || !payload || payload.length === 0) return null;
 
   return (
-    <div className="bg-white border border-[#E2E8F0] rounded-xl shadow-lg px-3.5 py-2.5 min-w-[180px]">
-      <p className="text-[11px] font-bold text-[#0F172A] mb-2 pb-1.5 border-b border-slate-100">
+    <div className="bg-white border border-stone-200 rounded-xl shadow-lg px-3.5 py-2.5 min-w-[190px]">
+      <p className="text-[11px] font-bold text-[#1B3D36] mb-2 pb-1.5 border-b border-stone-100">
         {label}
       </p>
       <div className="space-y-1.5">
@@ -127,14 +107,14 @@ const AnalyticsTooltip: React.FC<CustomTooltipProps> = ({ active, payload, label
             key={String(entry.dataKey)}
             className="flex items-center justify-between gap-4 text-xs"
           >
-            <span className="flex items-center gap-2 text-slate-600 font-medium">
+            <span className="flex items-center gap-2 text-stone-600 font-medium">
               <span
                 className="w-2.5 h-2.5 rounded-full shrink-0"
                 style={{ backgroundColor: entry.color }}
               />
               {entry.name}
             </span>
-            <span className="font-bold text-[#0F172A] tabular-nums">
+            <span className="font-bold text-stone-900 tabular-nums">
               {typeof entry.value === 'number' ? entry.value.toLocaleString('en-US') : entry.value}
             </span>
           </div>
@@ -145,102 +125,182 @@ const AnalyticsTooltip: React.FC<CustomTooltipProps> = ({ active, payload, label
 };
 
 export const PlatformAnalyticsCard: React.FC<PlatformAnalyticsCardProps> = ({
-  dataByRange,
+  growthSeries,
+  range: controlledRange,
   defaultRange = '30D',
   onRangeChange,
   loading = false,
+  error = null,
+  onRetry,
   className = '',
 }) => {
-  const [range, setRange] = useState<AnalyticsTimeRange>(defaultRange);
+  const [internalRange, setInternalRange] = useState<AnalyticsTimeRange>(defaultRange);
+  const activeRange = controlledRange ?? internalRange;
+
   const [visibleSeries, setVisibleSeries] = useState<Record<SeriesKey, boolean>>({
     newUsers: true,
     exchanges: true,
     completedSessions: true,
   });
 
-  const chartData = useMemo(() => {
-    const custom = dataByRange?.[range];
-    if (custom && custom.length > 0) return custom;
-    return DEFAULT_TREND_DATA[range];
-  }, [dataByRange, range]);
-
   const handleSelectRange = (nextRange: AnalyticsTimeRange) => {
-    setRange(nextRange);
+    setInternalRange(nextRange);
     onRangeChange?.(nextRange);
   };
 
-  const handleToggleSeries = (key: SeriesKey) => {
+  const toggleSeries = (key: SeriesKey) => {
     setVisibleSeries((prev) => {
       const activeCount = Object.values(prev).filter(Boolean).length;
-      if (prev[key] && activeCount <= 1) {
+      if (prev[key] && activeCount === 1) {
         return prev;
       }
       return { ...prev, [key]: !prev[key] };
     });
   };
 
+  const chartData = useMemo(() => (Array.isArray(growthSeries) ? growthSeries : []), [growthSeries]);
+  const hasData = useMemo(() => hasGrowthSeriesData(chartData), [chartData]);
+
+  const totals = useMemo(() => {
+    return chartData.reduce(
+      (acc, pt) => ({
+        newUsers: acc.newUsers + (pt.newUsers || 0),
+        exchanges: acc.exchanges + (pt.exchanges || 0),
+        completedSessions: acc.completedSessions + (pt.completedSessions || 0),
+      }),
+      { newUsers: 0, exchanges: 0, completedSessions: 0 }
+    );
+  }, [chartData]);
+
   return (
     <section
-      aria-label="Platform Analytics"
-      className={`bg-[#FFFFFF] border border-[#E2E8F0] rounded-2xl shadow-sm p-5 sm:p-6 flex flex-col ${className}`}
+      aria-label="Platform Growth Chart"
+      className={`bg-white border border-stone-200/80 rounded-2xl p-5 sm:p-6 shadow-sm ${className}`}
     >
-      {/* Card Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#FEF3C7] text-[#D9822B] flex items-center justify-center shrink-0">
-            <BarChart3 className="w-5 h-5" />
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-stone-100">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#1B3D36]/10 text-[#1B3D36] flex items-center justify-center shrink-0">
+            <TrendingUp className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-base sm:text-lg font-bold text-[#0F172A] leading-tight font-['Plus_Jakarta_Sans']">
-              Platform Analytics
+            <h3 className="text-base font-bold text-[#1B3D36] font-['Plus_Jakarta_Sans']">
+              Platform Growth & Activity
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              User growth, skill exchanges, and completed sessions over time
+            <p className="text-xs text-stone-500 mt-0.5">
+              Daily registrations, exchanges, and completed sessions ({activeRange} UTC window)
             </p>
           </div>
         </div>
 
-        {/* Time-Range Selector */}
         <div
           role="group"
-          aria-label="Analytics time range"
-          className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] self-start sm:self-auto"
+          aria-label="Growth date range"
+          className="inline-flex items-center p-1 rounded-xl bg-[#FAF6EF] border border-stone-200/80 self-start sm:self-auto"
         >
-          {TIME_RANGES.map((option) => {
-            const isActive = range === option;
+          {TIME_RANGES.map((item) => {
+            const active = activeRange === item.value;
             return (
               <button
-                key={option}
+                key={item.value}
                 type="button"
-                onClick={() => handleSelectRange(option)}
-                aria-pressed={isActive}
+                onClick={() => handleSelectRange(item.value)}
+                aria-pressed={active}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 ${
-                  isActive
-                    ? 'bg-[#FEF3C7] text-[#D9822B] shadow-2xs border border-[#D9822B]/30 font-bold'
-                    : 'text-slate-600 hover:text-[#0F172A] hover:bg-white/80 border border-transparent'
+                  active
+                    ? 'bg-[#1B3D36] text-white shadow-sm'
+                    : 'text-stone-600 hover:text-[#1B3D36]'
                 }`}
               >
-                {option}
+                {item.label}
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Multi-Series Trend Line Chart */}
+      <div className="flex flex-wrap items-center justify-between gap-3 mt-4 mb-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {SERIES_CONFIG.map((series) => {
+            const enabled = visibleSeries[series.key];
+            return (
+              <button
+                key={series.key}
+                type="button"
+                onClick={() => toggleSeries(series.key)}
+                aria-pressed={enabled}
+                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all duration-150 ${
+                  enabled
+                    ? 'bg-white border-stone-200 text-stone-900 shadow-xs'
+                    : 'bg-stone-50 border-stone-100 text-stone-400 opacity-70'
+                }`}
+              >
+                <span
+                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                  style={{ backgroundColor: enabled ? series.color : '#CBD5E1' }}
+                />
+                <span>{series.label}</span>
+                <span className="text-[11px] font-bold text-[#1B3D36] tabular-nums">
+                  ({totals[series.key].toLocaleString('en-US')})
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {loading ? (
         <div
-          aria-label="Loading platform analytics chart"
-          className="h-64 sm:h-72 w-full rounded-xl bg-slate-50 border border-[#E2E8F0] animate-pulse flex items-center justify-center text-xs text-slate-400"
+          aria-label="Loading platform growth chart"
+          className="h-[290px] w-full rounded-xl bg-[#FAF6EF] border border-stone-100 animate-pulse p-5 flex flex-col justify-end gap-3"
         >
-          Loading chart data...
+          <div className="flex items-end gap-2.5 h-44">
+            <div className="flex-1 h-16 rounded-t bg-stone-200/70" />
+            <div className="flex-1 h-28 rounded-t bg-stone-200/70" />
+            <div className="flex-1 h-24 rounded-t bg-stone-200/70" />
+            <div className="flex-1 h-36 rounded-t bg-stone-200/70" />
+            <div className="flex-1 h-32 rounded-t bg-stone-200/70" />
+            <div className="flex-1 h-40 rounded-t bg-stone-200/70" />
+          </div>
+          <div className="h-3 w-full rounded bg-stone-200/60" />
+        </div>
+      ) : error ? (
+        <div
+          aria-label="Growth chart error state"
+          className="h-[290px] w-full rounded-xl bg-rose-50/50 border border-rose-200 p-6 flex flex-col items-center justify-center text-center"
+        >
+          <AlertCircle className="w-8 h-8 text-rose-600 mb-2" />
+          <p className="text-sm font-bold text-stone-900">Unable to load growth chart data</p>
+          <p className="text-xs text-stone-600 mt-1 max-w-md">{error}</p>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="mt-4 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#1B3D36] text-white hover:bg-[#142e29] transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Retry
+            </button>
+          )}
+        </div>
+      ) : !hasData ? (
+        <div
+          aria-label="Empty growth chart state"
+          className="h-[290px] w-full rounded-xl bg-[#FAF6EF] border border-stone-200/70 p-6 flex flex-col items-center justify-center text-center"
+        >
+          <BarChart3 className="w-8 h-8 text-[#1B3D36]/70 mb-2" />
+          <p className="text-sm font-bold text-stone-900">
+            No registrations or activity in the last {activeRange}
+          </p>
+          <p className="text-xs text-stone-500 mt-1 max-w-md">
+            Try switching to a wider date window (30 Days or 90 Days) or refresh once new activity is recorded.
+          </p>
         </div>
       ) : (
-        <div className="h-64 sm:h-72 w-full min-w-[260px]">
+        <div className="h-[290px] w-full min-w-[260px]">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart
               data={chartData}
-              margin={{ top: 10, right: 12, left: -12, bottom: 0 }}
+              margin={{ top: 10, right: 16, left: -12, bottom: 4 }}
             >
               <defs>
                 {SERIES_CONFIG.map((series) => (
@@ -253,83 +313,54 @@ export const PlatformAnalyticsCard: React.FC<PlatformAnalyticsCardProps> = ({
                     y2="1"
                   >
                     <stop offset="5%" stopColor={series.color} stopOpacity={0.18} />
-                    <stop offset="95%" stopColor={series.color} stopOpacity={0.01} />
+                    <stop offset="95%" stopColor={series.color} stopOpacity={0.0} />
                   </linearGradient>
                 ))}
               </defs>
 
-              <CartesianGrid
-                strokeDasharray="3 3"
-                vertical={false}
-                stroke="#E2E8F0"
-              />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E7E5E4" />
+
               <XAxis
                 dataKey="date"
-                stroke="#94A3B8"
-                fontSize={11}
-                tickLine={false}
-                axisLine={{ stroke: '#E2E8F0' }}
-                dy={6}
-              />
-              <YAxis
-                domain={[0, 500]}
-                ticks={Y_AXIS_TICKS}
-                stroke="#94A3B8"
-                fontSize={11}
-                tickLine={false}
                 axisLine={false}
+                tickLine={false}
+                tick={{ fill: '#78716C', fontSize: 11, fontWeight: 500 }}
+                dy={8}
+                minTickGap={20}
+              />
+
+              <YAxis
+                allowDecimals={false}
+                axisLine={false}
+                tickLine={false}
+                tick={{ fill: '#78716C', fontSize: 11, fontWeight: 500 }}
                 width={42}
               />
+
               <Tooltip content={<AnalyticsTooltip />} />
 
-              {SERIES_CONFIG.map(
-                (series) =>
-                  visibleSeries[series.key] && (
-                    <Area
-                      key={series.key}
-                      type="monotone"
-                      dataKey={series.key}
-                      name={series.label}
-                      stroke={series.color}
-                      strokeWidth={2.5}
-                      fillOpacity={1}
-                      fill={`url(#${series.gradientId})`}
-                      dot={false}
-                      activeDot={{ r: 5, strokeWidth: 2, stroke: '#FFFFFF' }}
-                    />
-                  )
+              {SERIES_CONFIG.map((series) =>
+                visibleSeries[series.key] ? (
+                  <Area
+                    key={series.key}
+                    type="monotone"
+                    dataKey={series.key}
+                    name={series.label}
+                    stroke={series.color}
+                    strokeWidth={2.5}
+                    fillOpacity={1}
+                    fill={`url(#${series.gradientId})`}
+                    isAnimationActive
+                    animationDuration={450}
+                    dot={false}
+                    activeDot={{ r: 4.5, strokeWidth: 2, stroke: '#FFFFFF' }}
+                  />
+                ) : null
               )}
             </AreaChart>
           </ResponsiveContainer>
         </div>
       )}
-
-      {/* Centered Interactive Bottom Legend */}
-      <div className="mt-4 pt-3.5 border-t border-[#E2E8F0]/80 flex flex-wrap items-center justify-center gap-3 sm:gap-6">
-        {SERIES_CONFIG.map((series) => {
-          const isVisible = visibleSeries[series.key];
-          return (
-            <button
-              key={series.key}
-              type="button"
-              onClick={() => handleToggleSeries(series.key)}
-              aria-pressed={isVisible}
-              title={isVisible ? `Hide ${series.label}` : `Show ${series.label}`}
-              className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-semibold transition-all ${
-                isVisible
-                  ? 'text-[#0F172A] hover:bg-slate-100'
-                  : 'text-slate-400 line-through opacity-60 hover:opacity-90'
-              }`}
-            >
-              <span
-                className="w-2.5 h-2.5 rounded-full shrink-0"
-                style={{ backgroundColor: series.color }}
-              />
-              <span>{series.label}</span>
-            </button>
-          );
-        })}
-      </div>
     </section>
   );
 };

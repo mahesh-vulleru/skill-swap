@@ -1,4 +1,5 @@
 import { User, IUser, ISkillItem } from '../models/User';
+import { isValidObjectId } from '../utils/security';
 
 export interface IScoreBreakdown {
   reciprocal: number;
@@ -316,7 +317,7 @@ export const rankMatches = (
 
 export const computeMatches = async (currentUserId?: string): Promise<IMatchResult[]> => {
   let currentUser: IUser | null = null;
-  if (currentUserId) {
+  if (currentUserId && isValidObjectId(currentUserId)) {
     currentUser = await User.findById(currentUserId).select('-password');
   }
 
@@ -327,4 +328,3 @@ export const computeMatches = async (currentUserId?: string): Promise<IMatchResu
 
   return rankMatches(allUsers, currentUser ?? undefined);
 };
-

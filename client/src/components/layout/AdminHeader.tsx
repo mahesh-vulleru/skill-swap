@@ -3,6 +3,7 @@ import {
   ShieldCheck,
   Search,
   Bell,
+  Activity,
   ChevronDown,
   Menu,
   X,
@@ -17,6 +18,7 @@ import {
   Flag,
   HelpCircle,
   ArrowRight,
+  KeyRound,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -87,6 +89,20 @@ const QUICK_SEARCH_ROUTES: QuickSearchEntry[] = [
     to: '/admin/notifications',
     keywords: 'notifications alerts bell messages',
     icon: Bell,
+  },
+  {
+    label: 'System Health',
+    description: 'Monitor live API, database, socket, and uptime telemetry',
+    to: '/admin/health',
+    keywords: 'health system uptime database socket diagnostics',
+    icon: Activity,
+  },
+  {
+    label: 'Roles & Permissions',
+    description: 'Configure granular access controls for admin roles',
+    to: '/admin/roles',
+    keywords: 'roles permissions rbac access control super admin moderator',
+    icon: KeyRound,
   },
   {
     label: 'Admin Help',

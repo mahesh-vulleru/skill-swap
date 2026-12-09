@@ -139,6 +139,8 @@ export interface INotification {
 export interface IAnalyticsData {
   stats: {
     totalUsers: number;
+    totalLearners?: number;
+    totalMentors?: number;
     activeUsers: number;
     totalExchanges: number;
     completedExchanges: number;
@@ -147,8 +149,17 @@ export interface IAnalyticsData {
     completedSessions: number;
     totalSkills: number;
     avgRating: number;
+    totalCreditsCirculation?: number;
   };
   totalCreditsInCirculation?: number;
+  selectedRange?: '7D' | '30D' | '90D';
+  growthSeries?: Array<{
+    isoDate: string;
+    date: string;
+    newUsers: number;
+    exchanges: number;
+    completedSessions: number;
+  }>;
   monthlyActivity: Array<{ month: string; exchanges: number; sessions: number; newUsers: number }>;
   categoryDistribution: Array<{ name: string; skills: number; share: number }>;
   topSkills: ISkill[];
@@ -196,6 +207,9 @@ export interface IPlatformSettings {
   sessionTeachingCredits: number;
   reviewBonusCredits: number;
   defaultMeetingMode: MeetingMode;
+  allowRegistration?: boolean;
+  allowExchanges?: boolean;
+  enableRealtimeNotifications?: boolean;
   maintenanceMode: boolean;
   maintenanceMessage: string;
   updatedBy?: Pick<IUser, '_id' | 'name' | 'email' | 'role'> | string | null;
