@@ -19,6 +19,7 @@ import {
   HelpCircle,
   ArrowRight,
   KeyRound,
+  ToggleRight,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -103,6 +104,13 @@ const QUICK_SEARCH_ROUTES: QuickSearchEntry[] = [
     to: '/admin/roles',
     keywords: 'roles permissions rbac access control super admin moderator',
     icon: KeyRound,
+  },
+  {
+    label: 'Feature Flags',
+    description: 'Control gradual rollouts, beta targeting, and kill-switches',
+    to: '/admin/feature-flags',
+    keywords: 'feature flags rollout beta kill switch production staging',
+    icon: ToggleRight,
   },
   {
     label: 'Admin Help',
