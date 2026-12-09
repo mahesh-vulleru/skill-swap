@@ -18,6 +18,7 @@ import {
   Flag,
   HelpCircle,
   ArrowRight,
+  Megaphone,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -95,6 +96,13 @@ const QUICK_SEARCH_ROUTES: QuickSearchEntry[] = [
     to: '/admin/health',
     keywords: 'health system uptime database socket diagnostics',
     icon: Activity,
+  },
+  {
+    label: 'Announcements & Broadcasts',
+    description: 'Publish maintenance banners and targeted platform announcements',
+    to: '/admin/announcements',
+    keywords: 'announcements broadcasts banner maintenance feature update',
+    icon: Megaphone,
   },
   {
     label: 'Admin Help',
