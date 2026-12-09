@@ -65,7 +65,7 @@ export const LearnerSessionDetailsPage: React.FC = () => {
     if (!session) return;
     setUpdating(true);
     try {
-      const res = await api.put(`/sessions/${session._id}`, { status });
+      const res = await api.put(`/sessions/${session._id}/status`, { status });
       if (res.data?.success) {
         toast.success(`Session marked as ${status}.`, 'Session Updated');
         setSession({ ...session, status });
@@ -188,7 +188,14 @@ export const LearnerSessionDetailsPage: React.FC = () => {
 
               <div className="flex items-center gap-2">
                 {session.status === 'completed' && (
-                  <Link to={`/reviews?sessionId=${session._id}&partnerId=${partner?._id || ''}`}>
+                  <Link
+                    to={`/reviews?${new URLSearchParams({
+                      sessionId: session._id,
+                      partnerId: partner?._id || '',
+                      partnerName: partner?.name || '',
+                      skill: session.skill || '',
+                    }).toString()}`}
+                  >
                     <Button size="sm" variant="primary" leftIcon={<Star className="w-4 h-4" />}>
                       Leave Review
                     </Button>
