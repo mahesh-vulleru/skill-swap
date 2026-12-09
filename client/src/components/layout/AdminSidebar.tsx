@@ -12,6 +12,7 @@ import {
   Bell,
   Activity,
   KeyRound,
+  Mail,
   HelpCircle,
   LogOut,
   X,
@@ -80,6 +81,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     { label: 'Notifications', to: '/admin/notifications', icon: Bell },
     { label: 'System Health', to: '/admin/health', icon: Activity },
     { label: 'Roles & Permissions', to: '/admin/roles', icon: KeyRound },
+    { label: 'Notification Templates', to: '/admin/templates', icon: Mail },
   ];
 
   const getNavItemClass = (isActive: boolean) =>

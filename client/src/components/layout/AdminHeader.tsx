@@ -19,6 +19,7 @@ import {
   HelpCircle,
   ArrowRight,
   KeyRound,
+  Mail,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -103,6 +104,13 @@ const QUICK_SEARCH_ROUTES: QuickSearchEntry[] = [
     to: '/admin/roles',
     keywords: 'roles permissions rbac access control super admin moderator',
     icon: KeyRound,
+  },
+  {
+    label: 'Notification Templates',
+    description: 'Customize automated emails, reminders, and push alerts',
+    to: '/admin/templates',
+    keywords: 'templates email push sms digest notification triggers',
+    icon: Mail,
   },
   {
     label: 'Admin Help',
