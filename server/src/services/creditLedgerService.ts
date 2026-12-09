@@ -259,6 +259,63 @@ export interface CompleteSessionParams {
   mentorCredits?: number;
 }
 
+export interface AdjustCreditsParams {
+  userId: string;
+  amount: number;
+  direction: 'grant' | 'deduct';
+  reason: string;
+  referenceId: string;
+  idempotencyKey: string;
+}
+
+export const adjustCreditsAtomically = async (
+  params: AdjustCreditsParams,
+  store: CreditLedgerStore = defaultStore
+): Promise<{ user: LedgerUserRecord; transaction: LedgerTransactionRecord }> =>
+  withResourceLock(`user_credits:${params.userId}`, () =>
+    runWithTransactionOrCompensation(async (dbSession, registerRollback) => {
+      const existingUser = await store.findUserById(params.userId, dbSession);
+      if (!existingUser) {
+        throw new LedgerError(404, 'USER_NOT_FOUND', 'User not found.');
+      }
+
+      const delta = params.direction === 'grant' ? params.amount : -params.amount;
+      if (delta < 0 && existingUser.credits < params.amount) {
+        throw new LedgerError(
+          400,
+          'INSUFFICIENT_CREDITS',
+          'User has insufficient credits for this deduction.'
+        );
+      }
+
+      const updatedUser = await store.incrementUserStats(
+        params.userId,
+        { credits: delta },
+        dbSession
+      );
+      if (!updatedUser) {
+        throw new LedgerError(404, 'USER_NOT_FOUND', 'User not found.');
+      }
+      registerRollback(async () => {
+        await store.incrementUserStats(params.userId, { credits: -delta });
+      });
+
+      const transaction = await store.createCreditTransaction(
+        {
+          user: params.userId,
+          amount: delta,
+          type: delta >= 0 ? 'bonus' : 'spent',
+          description: params.reason,
+          referenceId: params.referenceId,
+          idempotencyKey: params.idempotencyKey,
+        },
+        dbSession
+      );
+
+      return { user: updatedUser, transaction };
+    }, store.startDbSession || (async () => null))
+  );
+
 export interface CompleteSessionResult {
   session: LedgerSessionRecord;
   transaction: LedgerTransactionRecord;

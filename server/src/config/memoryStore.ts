@@ -37,8 +37,10 @@ export interface MemoryCreditTx {
   _id: string;
   user: string;
   amount: number;
-  type: 'earned' | 'spent' | 'bonus';
+  type: 'earned' | 'spent' | 'bonus' | 'refund';
   description: string;
+  referenceId?: string;
+  idempotencyKey?: string;
   createdAt: Date;
 }
 
@@ -590,6 +592,119 @@ export const getMemoryCredits = (userId: string) => {
     totalSpent,
     transactions: txs,
   };
+};
+
+const ledgerTransactionType = (tx: MemoryCreditTx) => {
+  if (tx.referenceId?.startsWith('ADM-')) return 'Admin Adjustment';
+  if (tx.type === 'earned') return 'Session Reward';
+  if (tx.type === 'spent') return 'Escrow Lock';
+  if (tx.type === 'refund') return 'Escrow Release';
+  return 'Welcome Bonus';
+};
+
+const ledgerReferenceType = (referenceId?: string) => {
+  if (referenceId?.startsWith('ADM-')) return 'Admin Action';
+  if (referenceId?.startsWith('SESS-')) return 'Session';
+  if (referenceId?.startsWith('EXCH-')) return 'Exchange';
+  return 'Onboarding';
+};
+
+export const getMemoryCreditLedger = () => {
+  const ledgerUsers = users.map((user) => ({
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    balance: user.credits,
+  }));
+  const balances = new Map(users.map((user) => [user._id, user.credits]));
+  const now = Date.now();
+  const thirtyDaysAgo = now - 30 * 24 * 60 * 60 * 1000;
+  const transactions = [...creditTransactions]
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+    .map((tx) => {
+      const user = findMemoryUserById(tx.user);
+      const balanceAfter = balances.get(tx.user) ?? user?.credits ?? 0;
+      balances.set(tx.user, balanceAfter - tx.amount);
+      return {
+        id: tx._id,
+        timestamp: tx.createdAt.toLocaleString('en-US', {
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        }),
+        daysAgo: Math.max(0, Math.floor((now - tx.createdAt.getTime()) / (24 * 60 * 60 * 1000))),
+        userName: user?.name || 'Unknown User',
+        userRole: user?.role || 'learner',
+        userEmail: user?.email || '',
+        type: ledgerTransactionType(tx),
+        amount: tx.amount,
+        balanceAfter,
+        reason: tx.description,
+        linkedReferenceId: tx.referenceId || tx._id,
+        linkedReferenceType: ledgerReferenceType(tx.referenceId),
+        metadata: { source: tx.type },
+      };
+    });
+
+  return {
+    summary: {
+      totalCirculation: users.reduce((sum, user) => sum + user.credits, 0),
+      escrowedActive: 0,
+      rewardsIssued30d: creditTransactions
+        .filter((tx) => tx.type === 'earned' && tx.createdAt.getTime() >= thirtyDaysAgo)
+        .reduce((sum, tx) => sum + tx.amount, 0),
+      manualAdjustments30d: creditTransactions
+        .filter(
+          (tx) =>
+            tx.referenceId?.startsWith('ADM-') && tx.createdAt.getTime() >= thirtyDaysAgo
+        )
+        .reduce((sum, tx) => sum + Math.abs(tx.amount), 0),
+    },
+    users: ledgerUsers,
+    transactions,
+  };
+};
+
+export const adjustMemoryCredits = (params: {
+  userId: string;
+  amount: number;
+  direction: 'grant' | 'deduct';
+  reason: string;
+  referenceId: string;
+  idempotencyKey: string;
+}) => {
+  const existing = creditTransactions.find((tx) => tx.idempotencyKey === params.idempotencyKey);
+  if (existing) {
+    return { transaction: existing, user: findMemoryUserById(existing.user) };
+  }
+
+  const user = findMemoryUserById(params.userId);
+  if (!user) {
+    const error: any = new Error('User not found.');
+    error.statusCode = 404;
+    throw error;
+  }
+  const delta = params.direction === 'grant' ? params.amount : -params.amount;
+  if (delta < 0 && user.credits < params.amount) {
+    const error: any = new Error('User has insufficient credits for this deduction.');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  user.credits += delta;
+  user.updatedAt = new Date();
+  const transaction: MemoryCreditTx = {
+    _id: newObjectId(),
+    user: user._id,
+    amount: delta,
+    type: delta >= 0 ? 'bonus' : 'spent',
+    description: params.reason,
+    referenceId: params.referenceId,
+    idempotencyKey: params.idempotencyKey,
+    createdAt: new Date(),
+  };
+  creditTransactions.push(transaction);
+  return { transaction, user };
 };
 
 export const getMemoryMatches = (currentUserId?: string) => {

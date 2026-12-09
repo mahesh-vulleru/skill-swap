@@ -14,6 +14,7 @@ import {
   BadgeCheck,
   KeyRound,
   Calendar,
+  Coins,
   HelpCircle,
   LogOut,
   X,
@@ -84,6 +85,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     { label: 'Mentor Verifications', to: '/admin/verifications', icon: BadgeCheck },
     { label: 'Roles & Permissions', to: '/admin/roles', icon: KeyRound },
     { label: 'Community Events', to: '/admin/events', icon: Calendar },
+    { label: 'Credits & Ledger', to: '/admin/credits', icon: Coins },
   ];
 
   const getNavItemClass = (isActive: boolean) =>
