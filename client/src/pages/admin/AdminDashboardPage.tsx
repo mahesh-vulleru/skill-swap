@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ShieldAlert,
@@ -92,8 +92,10 @@ export const AdminDashboardPage: React.FC = () => {
   const [recentReports, setRecentReports] = useState<DashboardReportPreview[]>([]);
   const [reportCounts, setReportCounts] = useState({ pending: 0, underReview: 0, escalated: 0 });
   const toast = useToast();
+  const requestSequence = useRef(0);
 
   const fetchDashboardData = useCallback(async (selectedRange: AnalyticsTimeRange) => {
+    const requestId = ++requestSequence.current;
     setLoading(true);
     setError(null);
     try {
@@ -102,6 +104,8 @@ export const AdminDashboardPage: React.FC = () => {
         fetchAuditLogsAdmin({ page: 1, limit: 5 }).catch(() => null),
         api.get('/admin/reports', { params: { limit: 20 } }).catch(() => null),
       ]);
+
+      if (requestId !== requestSequence.current) return;
 
       if (analyticsRes.data?.success) {
         setData(analyticsRes.data);
@@ -123,9 +127,13 @@ export const AdminDashboardPage: React.FC = () => {
         });
       }
     } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || 'Unable to load platform analytics.');
+      if (requestId === requestSequence.current) {
+        setError(err?.response?.data?.message || err?.message || 'Unable to load platform analytics.');
+      }
     } finally {
-      setLoading(false);
+      if (requestId === requestSequence.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
