@@ -1,29 +1,24 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Sparkles,
   Coins,
   ArrowRight,
   BookOpen,
   Users,
-  Video,
   Search,
   Clock,
   Compass,
-  AlertCircle,
-  RefreshCw,
 } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
-import { Avatar } from '../../components/common/Avatar';
-import { SkeletonStat, SkeletonRow } from '../../components/common/Skeleton';
-import { EmptyState } from '../../components/common/EmptyState';
+import { SkeletonStat } from '../../components/common/Skeleton';
 import { Breadcrumbs } from '../../components/common/Breadcrumbs';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../services/api';
-import { ISession, ISkill, ISkillCategory } from '../../types';
+import { ISkill, ISkillCategory } from '../../types';
 import { MatchedMentorsWidget } from './components/MatchedMentorsWidget';
 import { LearningProgressChart } from './components/LearningProgressChart';
 import { NextSessionCountdown } from './components/NextSessionCountdown';
@@ -31,21 +26,18 @@ import { LearnerExchangesCard } from './components/LearnerExchangesCard';
 import { QuickActionsCard } from './components/QuickActionsCard';
 import { LearningGoalsProgressCard } from './components/LearningGoalsProgressCard';
 import { LearnerNotificationsCard } from './components/LearnerNotificationsCard';
+import { LearnerSessionsCard } from './components/LearnerSessionsCard';
 import { LearnerOverviewPanels } from './components/LearnerOverviewPanels';
 
 export const LearnerDashboardPage: React.FC = () => {
   const { user } = useAuth();
-  const navigate = useNavigate();
 
-  const [learningSessions, setLearningSessions] = useState<ISession[]>([]);
   const [discoverSkills, setDiscoverSkills] = useState<ISkill[]>([]);
   const [skillCategories, setSkillCategories] = useState<ISkillCategory[]>([]);
   const [skillSearch, setSkillSearch] = useState('');
   const [selectedSkillCategory, setSelectedSkillCategory] = useState('All');
   const [skillsLoading, setSkillsLoading] = useState(false);
   const [skillsError, setSkillsError] = useState<string | null>(null);
-  const [sessionsLoading, setSessionsLoading] = useState<boolean>(true);
-  const [sessionsError, setSessionsError] = useState<string | null>(null);
   const [stats, setStats] = useState({
     activeMentors: 0,
     totalLearningHours: 0,
@@ -53,23 +45,6 @@ export const LearnerDashboardPage: React.FC = () => {
     skillsInProgress: user?.skillsWanted?.length || 0,
   });
   const [loading, setLoading] = useState(true);
-
-  const fetchSessions = useCallback(async () => {
-    setSessionsLoading(true);
-    setSessionsError(null);
-    try {
-      const sessRes = await api.get('/sessions?status=upcoming');
-      if (sessRes.data?.success) {
-        setLearningSessions((sessRes.data.sessions || []).slice(0, 4));
-      } else {
-        setSessionsError(sessRes.data?.message || 'Unable to load upcoming sessions.');
-      }
-    } catch (err: any) {
-      setSessionsError(err?.message || 'Unable to load upcoming sessions.');
-    } finally {
-      setSessionsLoading(false);
-    }
-  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -103,11 +78,10 @@ export const LearnerDashboardPage: React.FC = () => {
     };
 
     fetchLearnerStats();
-    fetchSessions();
     return () => {
       isMounted = false;
     };
-  }, [user, fetchSessions]);
+  }, [user]);
 
   useEffect(() => {
     let active = true;
@@ -365,85 +339,7 @@ export const LearnerDashboardPage: React.FC = () => {
           <div className="space-y-6">
             <NextSessionCountdown />
 
-            <Card>
-              <div className="flex items-center justify-between pb-3 border-b border-stone-100">
-                <h3 className="text-base font-bold text-stone-900">Upcoming Study Sessions</h3>
-                <Link to="/my-sessions" className="text-xs font-bold text-forest-700 hover:underline">
-                  All ({learningSessions.length})
-                </Link>
-              </div>
-
-              <div className="mt-4 space-y-3">
-                {sessionsLoading ? (
-                  <SkeletonRow />
-                ) : sessionsError ? (
-                  <div className="p-4 rounded-xl bg-rose-50/80 border border-rose-200 space-y-2.5">
-                    <div className="flex items-start gap-2 text-rose-800">
-                      <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
-                      <div>
-                        <p className="text-xs font-bold">Could not load sessions</p>
-                        <p className="text-[11px] text-rose-700 mt-0.5">{sessionsError}</p>
-                      </div>
-                    </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={fetchSessions}
-                      leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
-                    >
-                      Retry
-                    </Button>
-                  </div>
-                ) : learningSessions.length === 0 ? (
-                  <EmptyState
-                    title="No Scheduled Sessions"
-                    description="Book a 1-on-1 mentorship session with a peer to begin your learning sprint."
-                    action={{
-                      label: 'Book Session',
-                      onClick: () => navigate('/schedule'),
-                    }}
-                    className="py-6"
-                  />
-                ) : (
-                  learningSessions.map((session) => (
-                    <div
-                      key={session._id}
-                      className="p-3.5 rounded-xl bg-stone-50 border border-stone-200/70 hover:bg-white transition-all flex flex-col gap-2"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-bold text-action bg-orange-50 px-2 py-0.5 rounded border border-orange-100">
-                          {session.skill}
-                        </span>
-                        <Badge variant="emerald" size="sm">
-                          {session.status.toUpperCase()}
-                        </Badge>
-                      </div>
-
-                      <h4 className="text-xs font-bold text-stone-900 line-clamp-1">{session.topic}</h4>
-
-                      <div className="flex items-center gap-2 text-[11px] text-stone-500">
-                        <Avatar src={session.mentor?.avatar} name={session.mentor?.name || 'Mentor'} size="xs" />
-                        <span>Mentor: <strong>{session.mentor?.name}</strong></span>
-                      </div>
-
-                      <div className="pt-2 border-t border-stone-200/60 flex items-center justify-between">
-                        <span className="text-[10px] text-stone-500">
-                          {session.date} at {session.time}
-                        </span>
-                        <a
-                          href={session.meetingLink}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-white bg-forest-700 hover:bg-forest-800 px-2.5 py-1 rounded-lg transition-colors"
-                        >
-                          <Video className="w-3 h-3" /> Join Meet
-                        </a>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </Card>
+            <LearnerSessionsCard />
 
             <QuickActionsCard />
           </div>

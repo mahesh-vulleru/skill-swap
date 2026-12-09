@@ -242,6 +242,14 @@ export const MySessionsPage: React.FC = () => {
                       )}
 
                       <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => navigate(`/my-sessions/${session._id}`)}
+                      >
+                        View Details
+                      </Button>
+
+                      <Button
                         variant="ghost"
                         size="sm"
                         onClick={() => setSessionToReport(session)}

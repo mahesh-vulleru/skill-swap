@@ -19,6 +19,8 @@ import {
   HelpCircle,
   ArrowRight,
   BadgeCheck,
+  KeyRound,
+  Calendar,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -103,6 +105,20 @@ const QUICK_SEARCH_ROUTES: QuickSearchEntry[] = [
     to: '/admin/verifications',
     keywords: 'mentor verification credentials portfolio certificates badge approve',
     icon: BadgeCheck,
+  },
+  {
+    label: 'Roles & Permissions',
+    description: 'Configure granular access controls for admin roles',
+    to: '/admin/roles',
+    keywords: 'roles permissions rbac access control super admin moderator',
+    icon: KeyRound,
+  },
+  {
+    label: 'Community Events',
+    description: 'Manage workshops, AMAs, hackathons, and cohort bootcamps',
+    to: '/admin/events',
+    keywords: 'events workshops ama hackathon cohort bootcamps attendees',
+    icon: Calendar,
   },
   {
     label: 'Admin Help',
