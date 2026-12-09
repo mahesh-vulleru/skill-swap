@@ -54,6 +54,9 @@ export const AdminSettingsPage: React.FC = () => {
   const [sessionTeachingCredits, setSessionTeachingCredits] = useState<number>(10);
   const [reviewBonusCredits, setReviewBonusCredits] = useState<number>(2);
   const [defaultMeetingMode, setDefaultMeetingMode] = useState<MeetingMode>('Google Meet');
+  const [allowRegistration, setAllowRegistration] = useState<boolean>(true);
+  const [allowExchanges, setAllowExchanges] = useState<boolean>(true);
+  const [enableRealtimeNotifications, setEnableRealtimeNotifications] = useState<boolean>(true);
   const [maintenanceMode, setMaintenanceMode] = useState<boolean>(false);
   const [maintenanceMessage, setMaintenanceMessage] = useState<string>(
     'SkillSwap is currently undergoing scheduled maintenance. Please check back shortly.'
@@ -64,6 +67,9 @@ export const AdminSettingsPage: React.FC = () => {
     setSessionTeachingCredits(settings.sessionTeachingCredits);
     setReviewBonusCredits(settings.reviewBonusCredits);
     setDefaultMeetingMode(settings.defaultMeetingMode);
+    setAllowRegistration(settings.allowRegistration ?? true);
+    setAllowExchanges(settings.allowExchanges ?? true);
+    setEnableRealtimeNotifications(settings.enableRealtimeNotifications ?? true);
     setMaintenanceMode(settings.maintenanceMode);
     setMaintenanceMessage(settings.maintenanceMessage || '');
     setFormError(null);
@@ -102,6 +108,9 @@ export const AdminSettingsPage: React.FC = () => {
     sessionTeachingCredits,
     reviewBonusCredits,
     defaultMeetingMode,
+    allowRegistration,
+    allowExchanges,
+    enableRealtimeNotifications,
     maintenanceMode,
     maintenanceMessage,
   };
@@ -111,6 +120,9 @@ export const AdminSettingsPage: React.FC = () => {
       savedSettings.sessionTeachingCredits !== sessionTeachingCredits ||
       savedSettings.reviewBonusCredits !== reviewBonusCredits ||
       savedSettings.defaultMeetingMode !== defaultMeetingMode ||
+      (savedSettings.allowRegistration ?? true) !== allowRegistration ||
+      (savedSettings.allowExchanges ?? true) !== allowExchanges ||
+      (savedSettings.enableRealtimeNotifications ?? true) !== enableRealtimeNotifications ||
       savedSettings.maintenanceMode !== maintenanceMode ||
       (savedSettings.maintenanceMessage || '') !== maintenanceMessage.trim()
     : false;
@@ -232,6 +244,86 @@ export const AdminSettingsPage: React.FC = () => {
           </Card>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-6">
+            {/* Platform Settings Overview Cards */}
+            <Card className="p-6 bg-white">
+              <h3 className="text-base font-bold text-stone-900 mb-1">Platform Settings Overview</h3>
+              <p className="text-xs text-stone-500 mb-4">
+                Core configuration domains governing credits, user onboarding, exchanges, and real-time systems
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                {[
+                  { title: 'General', desc: 'Credit economy & meeting defaults' },
+                  { title: 'Users', desc: 'Registration & role permissions' },
+                  { title: 'Exchanges', desc: 'Skill exchange & booking rules' },
+                  { title: 'Notifications', desc: 'Real-time Socket.IO & alerts' },
+                  { title: 'Security', desc: 'Admin auth & audit trail' },
+                  { title: 'Maintenance', desc: 'Platform availability gate' },
+                ].map((cat) => (
+                  <div
+                    key={cat.title}
+                    className="p-4 rounded-xl border border-stone-200/80 bg-[#FAF6EF]/60"
+                  >
+                    <p className="text-sm font-bold text-[#1B3D36]">{cat.title}</p>
+                    <p className="text-xs text-stone-500 mt-0.5">{cat.desc}</p>
+                  </div>
+                ))}
+              </div>
+            </Card>
+
+            {/* Quick Feature Toggles */}
+            <Card className="p-6 bg-white">
+              <h3 className="text-base font-bold text-stone-900 mb-1">Quick Toggle Switches</h3>
+              <p className="text-xs text-stone-500 mb-4">
+                Enable or pause key platform capabilities (click Save Settings below to persist)
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                {[
+                  {
+                    label: 'Enable New User Registration',
+                    desc: 'Allow new learners and mentors to sign up',
+                    value: allowRegistration,
+                    toggle: () => setAllowRegistration((v) => !v),
+                  },
+                  {
+                    label: 'Enable Skill Exchanges',
+                    desc: 'Allow learners to request and accept exchanges',
+                    value: allowExchanges,
+                    toggle: () => setAllowExchanges((v) => !v),
+                  },
+                  {
+                    label: 'Enable Real-time Notifications',
+                    desc: 'Push in-app Socket.IO alerts on events',
+                    value: enableRealtimeNotifications,
+                    toggle: () => setEnableRealtimeNotifications((v) => !v),
+                  },
+                ].map((item) => (
+                  <div
+                    key={item.label}
+                    className="p-4 rounded-xl border border-stone-200/80 bg-[#FAF6EF]/40 flex items-center justify-between gap-3"
+                  >
+                    <div>
+                      <p className="text-xs font-bold text-stone-900">{item.label}</p>
+                      <p className="text-[11px] text-stone-500 mt-0.5">{item.desc}</p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={item.value}
+                      onClick={item.toggle}
+                      className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                        item.value ? 'bg-[#1B3D36]' : 'bg-stone-300'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                          item.value ? 'translate-x-5' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </Card>
             {formError && (
               <div
                 role="alert"
@@ -372,7 +464,7 @@ export const AdminSettingsPage: React.FC = () => {
                     : ''}
                 </span>
                 <span className="block text-[11px] text-stone-400 mt-0.5">
-                  Setting updates are recorded in the persistent Admin Audit Log.
+                  Setting updates emit server audit events (full DB audit journal integration scheduled for PR 15).
                 </span>
               </div>
 

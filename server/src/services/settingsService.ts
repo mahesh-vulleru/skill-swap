@@ -14,6 +14,9 @@ export interface PlatformSettingsValues {
   sessionTeachingCredits: number;
   reviewBonusCredits: number;
   defaultMeetingMode: MeetingMode;
+  allowRegistration?: boolean;
+  allowExchanges?: boolean;
+  enableRealtimeNotifications?: boolean;
   maintenanceMode: boolean;
   maintenanceMessage: string;
 }
@@ -23,6 +26,9 @@ export const ALLOWED_SETTINGS_FIELDS = [
   'sessionTeachingCredits',
   'reviewBonusCredits',
   'defaultMeetingMode',
+  'allowRegistration',
+  'allowExchanges',
+  'enableRealtimeNotifications',
   'maintenanceMode',
   'maintenanceMessage',
 ] as const;
@@ -121,6 +127,16 @@ export const validateSettingsUpdatePayload = (
     updates.defaultMeetingMode = val as MeetingMode;
   }
 
+  for (const boolField of ['allowRegistration', 'allowExchanges', 'enableRealtimeNotifications'] as const) {
+    if (boolField in record) {
+      const val = record[boolField];
+      if (typeof val !== 'boolean') {
+        return { ok: false, message: `${boolField} must be a boolean.` };
+      }
+      updates[boolField] = val;
+    }
+  }
+
   if ('maintenanceMode' in record) {
     const val = record.maintenanceMode;
     if (typeof val !== 'boolean') {
@@ -153,6 +169,10 @@ export const sanitizeSettingsResponse = (doc: Partial<IPlatformSettings> & Recor
     doc.sessionTeachingCredits ?? DEFAULT_PLATFORM_SETTINGS.sessionTeachingCredits,
   reviewBonusCredits: doc.reviewBonusCredits ?? DEFAULT_PLATFORM_SETTINGS.reviewBonusCredits,
   defaultMeetingMode: doc.defaultMeetingMode ?? DEFAULT_PLATFORM_SETTINGS.defaultMeetingMode,
+  allowRegistration: doc.allowRegistration ?? DEFAULT_PLATFORM_SETTINGS.allowRegistration,
+  allowExchanges: doc.allowExchanges ?? DEFAULT_PLATFORM_SETTINGS.allowExchanges,
+  enableRealtimeNotifications:
+    doc.enableRealtimeNotifications ?? DEFAULT_PLATFORM_SETTINGS.enableRealtimeNotifications,
   maintenanceMode: doc.maintenanceMode ?? DEFAULT_PLATFORM_SETTINGS.maintenanceMode,
   maintenanceMessage: doc.maintenanceMessage ?? DEFAULT_PLATFORM_SETTINGS.maintenanceMessage,
   updatedBy: doc.updatedBy ?? null,
@@ -166,6 +186,9 @@ export const getEffectivePlatformSettings = async (): Promise<PlatformSettingsVa
       sessionTeachingCredits: DEFAULT_PLATFORM_SETTINGS.sessionTeachingCredits,
       reviewBonusCredits: DEFAULT_PLATFORM_SETTINGS.reviewBonusCredits,
       defaultMeetingMode: DEFAULT_PLATFORM_SETTINGS.defaultMeetingMode,
+      allowRegistration: DEFAULT_PLATFORM_SETTINGS.allowRegistration,
+      allowExchanges: DEFAULT_PLATFORM_SETTINGS.allowExchanges,
+      enableRealtimeNotifications: DEFAULT_PLATFORM_SETTINGS.enableRealtimeNotifications,
       maintenanceMode: DEFAULT_PLATFORM_SETTINGS.maintenanceMode,
       maintenanceMessage: DEFAULT_PLATFORM_SETTINGS.maintenanceMessage,
     };
@@ -178,6 +201,9 @@ export const getEffectivePlatformSettings = async (): Promise<PlatformSettingsVa
       sessionTeachingCredits: DEFAULT_PLATFORM_SETTINGS.sessionTeachingCredits,
       reviewBonusCredits: DEFAULT_PLATFORM_SETTINGS.reviewBonusCredits,
       defaultMeetingMode: DEFAULT_PLATFORM_SETTINGS.defaultMeetingMode,
+      allowRegistration: DEFAULT_PLATFORM_SETTINGS.allowRegistration,
+      allowExchanges: DEFAULT_PLATFORM_SETTINGS.allowExchanges,
+      enableRealtimeNotifications: DEFAULT_PLATFORM_SETTINGS.enableRealtimeNotifications,
       maintenanceMode: DEFAULT_PLATFORM_SETTINGS.maintenanceMode,
       maintenanceMessage: DEFAULT_PLATFORM_SETTINGS.maintenanceMessage,
     };
@@ -188,6 +214,10 @@ export const getEffectivePlatformSettings = async (): Promise<PlatformSettingsVa
     sessionTeachingCredits: doc.sessionTeachingCredits,
     reviewBonusCredits: doc.reviewBonusCredits,
     defaultMeetingMode: doc.defaultMeetingMode,
+    allowRegistration: doc.allowRegistration ?? DEFAULT_PLATFORM_SETTINGS.allowRegistration,
+    allowExchanges: doc.allowExchanges ?? DEFAULT_PLATFORM_SETTINGS.allowExchanges,
+    enableRealtimeNotifications:
+      doc.enableRealtimeNotifications ?? DEFAULT_PLATFORM_SETTINGS.enableRealtimeNotifications,
     maintenanceMode: doc.maintenanceMode,
     maintenanceMessage: doc.maintenanceMessage,
   };

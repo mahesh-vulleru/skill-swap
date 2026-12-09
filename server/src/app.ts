@@ -21,6 +21,27 @@ import notificationRoutes from './routes/notificationRoutes';
 import adminRoutes from './routes/adminRoutes';
 import analyticsRoutes from './routes/analyticsRoutes';
 import reportRoutes from './routes/reportRoutes';
+import mentorRoutes from './routes/mentorRoutes';
+
+const ALLOWED_ORIGINS = new Set([
+  config.clientUrl.replace(/\/+$/, ''),
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:5174',
+  'http://127.0.0.1:5174',
+  'http://localhost:4173',
+  'http://127.0.0.1:4173',
+]);
+
+export const isAllowedCorsOrigin = (origin?: string): boolean => {
+  if (!origin) return true;
+  const normalized = origin.replace(/\/+$/, '');
+  if (ALLOWED_ORIGINS.has(normalized)) return true;
+  if (config.nodeEnv !== 'production' && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(normalized)) {
+    return true;
+  }
+  return false;
+};
 
 export const createApp = (): Application => {
   const app = express();
@@ -28,13 +49,13 @@ export const createApp = (): Application => {
   // Middlewares
   app.use(
     cors({
-      origin: [
-        config.clientUrl,
-        'http://localhost:5173',
-        'http://127.0.0.1:5173',
-        'http://localhost:5174',
-        'http://127.0.0.1:5174',
-      ],
+      origin: (origin, callback) => {
+        if (isAllowedCorsOrigin(origin)) {
+          callback(null, true);
+        } else {
+          callback(new Error(`Origin ${origin} not allowed by CORS`));
+        }
+      },
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization'],
@@ -67,6 +88,7 @@ export const createApp = (): Application => {
   app.use('/api/admin', adminRoutes);
   app.use('/api/analytics', analyticsRoutes);
   app.use('/api/reports', reportRoutes);
+  app.use('/api/mentor', mentorRoutes);
 
   // 404 Handler
   app.use((req: Request, res: Response) => {

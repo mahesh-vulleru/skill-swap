@@ -1,12 +1,25 @@
 import { Response } from 'express';
-import { ExchangeRequest } from '../models/ExchangeRequest';
+import { ExchangeRequest, ExchangeStatus } from '../models/ExchangeRequest';
+import { User } from '../models/User';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { createAndEmitNotification } from '../services/notificationService';
+import { isValidObjectId } from '../utils/security';
+import { isInMemoryMode } from '../config/db';
+import { listMemoryExchanges } from '../config/memoryStore';
 
 export const getExchanges = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const userId = req.user?._id;
-    const filter = userId ? { $or: [{ sender: userId }, { receiver: userId }] } : {};
+    if (!userId) {
+      res.status(401).json({ success: false, message: 'Authentication required.' });
+      return;
+    }
+    if (isInMemoryMode()) {
+      const exchanges = listMemoryExchanges(String(userId));
+      res.status(200).json({ success: true, count: exchanges.length, exchanges });
+      return;
+    }
+    const filter = { $or: [{ sender: userId }, { receiver: userId }] };
 
     const exchanges = await ExchangeRequest.find(filter)
       .populate('sender', 'name avatar role location rating reputationScore skillsOffered skillsWanted')
@@ -24,13 +37,34 @@ export const createExchange = async (req: AuthRequest, res: Response): Promise<v
     const senderId = req.user?._id;
     const { receiverId, skillOffered, skillWanted, message } = req.body;
 
+    if (!senderId) {
+      res.status(401).json({ success: false, message: 'Authentication required.' });
+      return;
+    }
     if (!receiverId || !skillOffered || !skillWanted) {
       res.status(400).json({ success: false, message: 'Receiver, skill offered, and skill wanted are required.' });
       return;
     }
 
-    if (senderId && senderId.toString() === receiverId.toString()) {
+    if (!isValidObjectId(receiverId)) {
+      res.status(400).json({ success: false, message: 'Invalid receiver user ID.' });
+      return;
+    }
+    if (senderId.toString() === receiverId.toString()) {
       res.status(400).json({ success: false, message: 'Cannot propose a skill exchange to yourself.' });
+      return;
+    }
+
+    const receiver = await User.findById(receiverId);
+    if (!receiver || receiver.status === 'inactive') {
+      res.status(404).json({ success: false, message: 'Recipient user not found or inactive.' });
+      return;
+    }
+    const cleanOffered = String(skillOffered).trim();
+    const cleanWanted = String(skillWanted).trim();
+    const cleanMessage = message ? String(message).trim() : '';
+    if (cleanOffered.length < 2 || cleanWanted.length < 2 || cleanMessage.length > 1000) {
+      res.status(400).json({ success: false, message: 'Invalid skill names or message length.' });
       return;
     }
 
@@ -38,7 +72,6 @@ export const createExchange = async (req: AuthRequest, res: Response): Promise<v
     const existingPending = await ExchangeRequest.findOne({
       sender: senderId,
       receiver: receiverId,
-      skillWanted,
       status: 'pending',
     });
 
@@ -53,9 +86,9 @@ export const createExchange = async (req: AuthRequest, res: Response): Promise<v
     const exchange = await ExchangeRequest.create({
       sender: senderId,
       receiver: receiverId,
-      skillOffered,
-      skillWanted,
-      message: message || '',
+      skillOffered: cleanOffered,
+      skillWanted: cleanWanted,
+      message: cleanMessage,
       status: 'pending',
     });
 
@@ -63,7 +96,7 @@ export const createExchange = async (req: AuthRequest, res: Response): Promise<v
     await createAndEmitNotification({
       user: receiverId,
       title: 'New Skill Exchange Request',
-      message: `${req.user?.name || 'A user'} wants to exchange '${skillOffered}' for your '${skillWanted}'!`,
+      message: `${req.user?.name || 'A user'} wants to exchange '${cleanOffered}' for your '${cleanWanted}'!`,
       type: 'exchange_request',
       link: '/exchange-requests',
     });
@@ -82,10 +115,20 @@ export const updateExchangeStatus = async (req: AuthRequest, res: Response): Pro
   try {
     const { id } = req.params;
     const { status } = req.body;
-    const currentUserId = req.user?._id?.toString();
+    const currentUser = req.user;
+    const currentUserId = currentUser?._id?.toString();
     const isAdmin = req.user?.role === 'admin';
 
-    if (!['accepted', 'rejected', 'completed', 'cancelled'].includes(status)) {
+    if (!currentUser) {
+      res.status(401).json({ success: false, message: 'Authentication required.' });
+      return;
+    }
+    if (!isValidObjectId(id)) {
+      res.status(400).json({ success: false, message: 'Invalid exchange ID format.' });
+      return;
+    }
+    const allowedStatuses: ExchangeStatus[] = ['accepted', 'rejected', 'completed', 'cancelled'];
+    if (!allowedStatuses.includes(status)) {
       res.status(400).json({ success: false, message: 'Invalid status.' });
       return;
     }
@@ -98,36 +141,35 @@ export const updateExchangeStatus = async (req: AuthRequest, res: Response): Pro
 
     const senderId = exchange.sender.toString();
     const receiverId = exchange.receiver.toString();
+    const isSender = currentUserId === senderId;
+    const isReceiver = currentUserId === receiverId;
 
-    // Business Rules:
-    // Only the intended recipient can accept or reject an incoming request
-    if (['accepted', 'rejected'].includes(status)) {
-      if (currentUserId !== receiverId && !isAdmin) {
-        res.status(403).json({
-          success: false,
-          message: 'Only the intended recipient can accept or reject this exchange request.',
-        });
-        return;
-      }
+    if (!isSender && !isReceiver && !isAdmin) {
+      res.status(403).json({ success: false, message: 'You are not authorized to modify this exchange request.' });
+      return;
     }
 
-    // Only participants (or admin) can cancel or complete
-    if (['cancelled', 'completed'].includes(status)) {
-      if (currentUserId !== senderId && currentUserId !== receiverId && !isAdmin) {
-        res.status(403).json({
-          success: false,
-          message: 'You are not authorized to modify this exchange request.',
-        });
-        return;
-      }
-    }
-
-    // Prevent modifying already completed or cancelled requests
-    if (exchange.status === 'completed' || exchange.status === 'cancelled') {
+    if (['completed', 'cancelled', 'rejected'].includes(exchange.status)) {
       res.status(400).json({
         success: false,
         message: `Cannot change status of an exchange that is already ${exchange.status}.`,
       });
+      return;
+    }
+    if (['accepted', 'rejected'].includes(status) && !isReceiver && !isAdmin) {
+      res.status(403).json({ success: false, message: 'Only the recipient can accept or reject this exchange request.' });
+      return;
+    }
+    if (['accepted', 'rejected'].includes(status) && exchange.status !== 'pending') {
+      res.status(400).json({ success: false, message: `Cannot transition from '${exchange.status}' to '${status}'.` });
+      return;
+    }
+    if (status === 'cancelled' && exchange.status === 'pending' && !isSender && !isAdmin) {
+      res.status(403).json({ success: false, message: 'Only the sender can cancel a pending request.' });
+      return;
+    }
+    if (status === 'completed' && exchange.status !== 'accepted') {
+      res.status(400).json({ success: false, message: 'Only accepted exchanges can be marked completed.' });
       return;
     }
 

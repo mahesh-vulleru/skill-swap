@@ -26,11 +26,13 @@ import { api } from '../../services/api';
 import { ISession, ISkill, ISkillCategory } from '../../types';
 import { MatchedMentorsWidget } from './components/MatchedMentorsWidget';
 import { LearningProgressChart } from './components/LearningProgressChart';
-import { NextSessionCountdownCard } from './components/NextSessionCountdownCard';
+import { NextSessionCountdown } from './components/NextSessionCountdown';
 import { LearnerExchangesCard } from './components/LearnerExchangesCard';
 import { QuickActionsCard } from './components/QuickActionsCard';
+import { LearningGoalsProgressCard } from './components/LearningGoalsProgressCard';
 import { LearnerNotificationsCard } from './components/LearnerNotificationsCard';
 import { SavedMentorsCard } from './components/SavedMentorsCard';
+import { LearnerOverviewPanels } from './components/LearnerOverviewPanels';
 
 export const LearnerDashboardPage: React.FC = () => {
   const { user } = useAuth();
@@ -347,45 +349,8 @@ export const LearnerDashboardPage: React.FC = () => {
               </div>
             </Card>
 
-            {/* Target Skills to Learn */}
-            <Card>
-              <div className="flex items-center justify-between pb-4 border-b border-stone-100">
-                <div>
-                  <h3 className="text-base font-bold text-stone-900">My Target Learning Goals</h3>
-                  <p className="text-xs text-stone-500">Skills you want to master through peer mentorship</p>
-                </div>
-                <Link to="/profile">
-                  <Button variant="ghost" size="sm" rightIcon={<ArrowRight className="w-3.5 h-3.5" />}>
-                    Edit Goals
-                  </Button>
-                </Link>
-              </div>
-
-              <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {user?.skillsWanted && user.skillsWanted.length > 0 ? (
-                  user.skillsWanted.map((s, idx) => (
-                    <div
-                      key={idx}
-                      className="p-4 rounded-xl bg-orange-50/50 border border-orange-100 flex items-center justify-between"
-                    >
-                      <div>
-                        <div className="text-xs font-bold text-stone-900">{s.name}</div>
-                        <span className="text-[10px] text-stone-500">{s.category}</span>
-                      </div>
-                      <Link to={`/matches?skill=${encodeURIComponent(s.name)}`}>
-                        <Badge variant="orange" size="sm">
-                          Find Mentors →
-                        </Badge>
-                      </Link>
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-xs text-stone-400 py-4 col-span-2 text-center">
-                    No learning goals listed yet. Add skills in your profile to discover matched mentors!
-                  </p>
-                )}
-              </div>
-            </Card>
+            {/* My Learning Goals with Session Progress */}
+            <LearningGoalsProgressCard />
 
             {/* Learning Progress & Credits Chart */}
             <LearningProgressChart />
@@ -402,7 +367,7 @@ export const LearnerDashboardPage: React.FC = () => {
 
           {/* Right Col: Next Session Countdown & Upcoming Study Sessions */}
           <div className="space-y-6">
-            <NextSessionCountdownCard />
+            <NextSessionCountdown />
 
             <Card>
               <div className="flex items-center justify-between pb-3 border-b border-stone-100">
@@ -487,6 +452,9 @@ export const LearnerDashboardPage: React.FC = () => {
             <QuickActionsCard />
           </div>
         </div>
+
+        {/* Enrolled Skills, Messages Preview, Credits & Reviews */}
+        <LearnerOverviewPanels />
 
         {/* Notifications & Activity Panel */}
         <LearnerNotificationsCard />

@@ -14,6 +14,11 @@ import { Achievement } from '../models/Achievement';
 
 export const seedDatabase = async (): Promise<void> => {
   try {
+    if (config.nodeEnv === 'production' && !process.env.ALLOW_PROD_SEED) {
+      console.log('[Seed] Production environment detected. Skipping auto-seed to preserve database integrity.');
+      return;
+    }
+
     if (mongoose.connection.readyState !== 1) {
       await mongoose.connect(config.mongoUri);
     }
@@ -21,7 +26,38 @@ export const seedDatabase = async (): Promise<void> => {
     console.log('[Seed] Checking existing data...');
     const userCount = await User.countDocuments();
     if (userCount > 0) {
-      console.log(`[Seed] Database already has ${userCount} users. Skipping seed.`);
+      const existingTestUser = await User.findOne({ email: 'test@skillswap.com' });
+      if (!existingTestUser) {
+        const testPasswordHash = await bcrypt.hash('password123', 10);
+        const testUser = await User.create({
+          name: 'Alex Rivera',
+          email: 'test@skillswap.com',
+          password: testPasswordHash,
+          avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80',
+          bio: 'Full-stack learner & peer mentor trading TypeScript for UI/UX design.',
+          location: 'Remote',
+          role: 'learner_mentor',
+          credits: 30,
+          rating: 4.8,
+          reputationScore: 100,
+          reviewCount: 5,
+          sessionsCompleted: 4,
+          skillsOffered: [{ name: 'React & TypeScript', category: 'Programming', level: 'Intermediate', description: 'Frontend web development' }],
+          skillsWanted: [{ name: 'Figma UI/UX & Design Systems', category: 'Design', level: 'Beginner', description: 'Design fundamentals' }],
+          availability: 'Weekdays 6-9 PM',
+          status: 'active',
+          badges: ['Active Learner'],
+        });
+        await CreditTransaction.create({
+          user: testUser._id,
+          amount: 30,
+          type: 'bonus',
+          description: 'Welcome signup credits bonus',
+        });
+        console.log('[Seed] Added default test account: test@skillswap.com / password123');
+      } else {
+        console.log(`[Seed] Database already has ${userCount} users. Skipping seed.`);
+      }
       return;
     }
 
@@ -146,9 +182,28 @@ export const seedDatabase = async (): Promise<void> => {
         status: 'active',
         badges: ['Platform Admin', 'Founder Badge'],
       },
+      {
+        name: 'Alex Rivera',
+        email: 'test@skillswap.com',
+        password: passwordHash,
+        avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80',
+        bio: 'Full-stack learner & peer mentor trading TypeScript for UI/UX design.',
+        location: 'Remote',
+        role: 'learner_mentor',
+        credits: 30,
+        rating: 4.8,
+        reputationScore: 100,
+        reviewCount: 5,
+        sessionsCompleted: 4,
+        skillsOffered: [{ name: 'React & TypeScript', category: 'Programming', level: 'Intermediate', description: 'Frontend web development' }],
+        skillsWanted: [{ name: 'Figma UI/UX & Design Systems', category: 'Design', level: 'Beginner', description: 'Design fundamentals' }],
+        availability: 'Weekdays 6-9 PM',
+        status: 'active',
+        badges: ['Active Learner'],
+      },
     ]);
 
-    const [elena, marcus, sarah, admin] = users;
+    const [elena, marcus, sarah, admin, testUser] = users;
 
     // 4. Exchange Requests
     await ExchangeRequest.create([
@@ -259,6 +314,7 @@ export const seedDatabase = async (): Promise<void> => {
       { user: elena._id, amount: 20, type: 'earned', description: 'Completed 2 mentorship sessions' },
       { user: marcus._id, amount: 30, type: 'bonus', description: 'Welcome signup credits bonus' },
       { user: marcus._id, amount: 10, type: 'earned', description: 'Taught React introductory workshop' },
+      { user: testUser._id, amount: 30, type: 'bonus', description: 'Welcome signup credits bonus' },
     ]);
 
     // 9. Notifications
@@ -277,6 +333,14 @@ export const seedDatabase = async (): Promise<void> => {
         message: 'Elena Rostova accepted your skill exchange request for Figma UI/UX!',
         type: 'exchange_request',
         link: '/exchange-requests',
+        read: false,
+      },
+      {
+        user: admin._id,
+        title: 'Moderation Queue Review',
+        message: '6 community moderation items are awaiting administrative review.',
+        type: 'system',
+        link: '/admin/moderation',
         read: false,
       },
     ]);
