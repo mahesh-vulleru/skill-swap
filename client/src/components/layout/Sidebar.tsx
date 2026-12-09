@@ -130,6 +130,10 @@ export const Sidebar: React.FC = () => {
                     <LayoutDashboard className="w-4 h-4" />
                     <span>Mentor Hub</span>
                   </NavLink>
+                  <NavLink to="/mentor/student-progress" onClick={handleNavClick} className={navItemClass}>
+                    <Award className="w-4 h-4" />
+                    <span>Student Progress</span>
+                  </NavLink>
                   <NavLink to="/exchange-requests" onClick={handleNavClick} className={navItemClass}>
                     <Repeat className="w-4 h-4" />
                     <span>Student Requests</span>

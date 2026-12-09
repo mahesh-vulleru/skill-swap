@@ -18,6 +18,7 @@
     "test:settings": "tsx --test src/test/settings.test.ts",
     "test:analytics": "tsx --test src/test/platformAnalytics.test.ts",
     "test:audit": "tsx --test src/test/auditLogs.test.ts",
+    "test:progress": "tsx --test src/test/studentProgress.test.ts",
     "test:security": "tsx src/test/securityAuditTest.ts"
   },
   "dependencies": {
