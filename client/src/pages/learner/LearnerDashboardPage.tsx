@@ -31,6 +31,7 @@ import { LearnerExchangesCard } from './components/LearnerExchangesCard';
 import { QuickActionsCard } from './components/QuickActionsCard';
 import { LearningGoalsProgressCard } from './components/LearningGoalsProgressCard';
 import { LearnerNotificationsCard } from './components/LearnerNotificationsCard';
+import { SavedMentorsCard } from './components/SavedMentorsCard';
 import { LearnerOverviewPanels } from './components/LearnerOverviewPanels';
 
 export const LearnerDashboardPage: React.FC = () => {
@@ -359,6 +360,9 @@ export const LearnerDashboardPage: React.FC = () => {
 
             {/* Top Matched Mentors */}
             <MatchedMentorsWidget />
+
+            {/* Saved Mentors */}
+            <SavedMentorsCard />
           </div>
 
           {/* Right Col: Next Session Countdown & Upcoming Study Sessions */}
