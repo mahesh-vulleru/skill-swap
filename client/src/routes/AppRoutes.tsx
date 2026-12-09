@@ -10,11 +10,13 @@ import { LandingPage } from '../pages/landing/LandingPage';
 import { LoginPage } from '../pages/auth/LoginPage';
 import { RegisterPage } from '../pages/auth/RegisterPage';
 import { MentorDashboardPage } from '../pages/mentor/MentorDashboardPage';
+import { MentorAvailabilityPage } from '../pages/mentor/MentorAvailabilityPage';
 import { LearnerDashboardPage } from '../pages/learner/LearnerDashboardPage';
 import { LearnerMyLearningPage } from '../pages/learner/LearnerMyLearningPage';
 import { LearnerSkillDetailsPage } from '../pages/learner/LearnerSkillDetailsPage';
 import { LearnerMentorDetailsPage } from '../pages/learner/LearnerMentorDetailsPage';
 import { LearnerSessionDetailsPage } from '../pages/learner/LearnerSessionDetailsPage';
+import { LearnerExchangeDetailsPage } from '../pages/learner/LearnerExchangeDetailsPage';
 import { ProfilePage } from '../pages/user/ProfilePage';
 import { ExploreSkillsPage } from '../pages/user/ExploreSkillsPage';
 import { FindPartnersPage } from '../pages/user/FindPartnersPage';
@@ -35,6 +37,7 @@ import { AdminAuditLogsPage } from '../pages/admin/AdminAuditLogsPage';
 import { AdminNotificationsPage } from '../pages/admin/AdminNotificationsPage';
 import { AdminHelpPage } from '../pages/admin/AdminHelpPage';
 import { AdminSystemHealthPage } from '../pages/admin/AdminSystemHealthPage';
+import { AdminRolesPage } from '../pages/admin/AdminRolesPage';
 
 // Helper to determine a user's isolated role dashboard
 export const getRoleDashboard = (role?: string) => {
@@ -133,6 +136,14 @@ export const AppRoutes: React.FC = () => {
             </RoleRoute>
           }
         />
+        <Route
+          path="/mentor/availability"
+          element={
+            <RoleRoute allowedRoles={['mentor', 'learner_mentor']}>
+              <MentorAvailabilityPage />
+            </RoleRoute>
+          }
+        />
 
         {/* Learner Isolated Dashboard Route (Learners ONLY) */}
         <Route
@@ -175,6 +186,14 @@ export const AppRoutes: React.FC = () => {
             </RoleRoute>
           }
         />
+        <Route
+          path="/exchange-requests/:id"
+          element={
+            <RoleRoute allowedRoles={['learner', 'learner_mentor']}>
+              <LearnerExchangeDetailsPage />
+            </RoleRoute>
+          }
+        />
 
         {/* User Portal Modules */}
         <Route path="/profile" element={<ProfilePage />} />
@@ -208,6 +227,7 @@ export const AppRoutes: React.FC = () => {
         <Route path="/admin/notifications" element={<AdminNotificationsPage />} />
         <Route path="/admin/help" element={<AdminHelpPage />} />
         <Route path="/admin/health" element={<AdminSystemHealthPage />} />
+        <Route path="/admin/roles" element={<AdminRolesPage />} />
         <Route path="/admin/profile" element={<ProfilePage />} />
       </Route>
 
