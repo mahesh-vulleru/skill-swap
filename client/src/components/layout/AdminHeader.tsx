@@ -19,6 +19,7 @@ import {
   HelpCircle,
   ArrowRight,
   KeyRound,
+  Star,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -103,6 +104,13 @@ const QUICK_SEARCH_ROUTES: QuickSearchEntry[] = [
     to: '/admin/roles',
     keywords: 'roles permissions rbac access control super admin moderator',
     icon: KeyRound,
+  },
+  {
+    label: 'Reviews & Quality',
+    description: 'Monitor session ratings, feedback, and flagged review disputes',
+    to: '/admin/reviews',
+    keywords: 'reviews quality ratings feedback stars flagged disputes',
+    icon: Star,
   },
   {
     label: 'Admin Help',
