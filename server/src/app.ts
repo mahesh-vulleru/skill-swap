@@ -21,6 +21,7 @@ import notificationRoutes from './routes/notificationRoutes';
 import adminRoutes from './routes/adminRoutes';
 import analyticsRoutes from './routes/analyticsRoutes';
 import reportRoutes from './routes/reportRoutes';
+import mentorRoutes from './routes/mentorRoutes';
 
 const ALLOWED_ORIGINS = new Set([
   config.clientUrl.replace(/\/+$/, ''),
@@ -87,6 +88,7 @@ export const createApp = (): Application => {
   app.use('/api/admin', adminRoutes);
   app.use('/api/analytics', analyticsRoutes);
   app.use('/api/reports', reportRoutes);
+  app.use('/api/mentor', mentorRoutes);
 
   // 404 Handler
   app.use((req: Request, res: Response) => {
