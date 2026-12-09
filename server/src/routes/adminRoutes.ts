@@ -15,6 +15,11 @@ import {
   adjustAdminCredits,
   getAdminCreditLedger,
 } from '../controllers/adminCreditController';
+import {
+  createAdminReportExport,
+  downloadAdminReportExport,
+  listAdminReportExports,
+} from '../controllers/adminReportExportController';
 import { authenticate, requireRole } from '../middleware/authMiddleware';
 
 const router = Router();
@@ -33,6 +38,9 @@ router.get('/health', getSystemHealthAdmin);
 router.get('/reports', getReportsAdmin);
 router.put('/reports/:id', updateReportAdmin);
 router.patch('/reports/:id', updateReportAdmin);
+router.get('/reports/exports', listAdminReportExports);
+router.post('/reports/exports', createAdminReportExport);
+router.get('/reports/exports/:id/download', downloadAdminReportExport);
 
 router.get('/moderation', getModerationReportsAdmin);
 router.put('/moderation/:id', updateModerationReportAdmin);

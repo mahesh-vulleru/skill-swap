@@ -79,7 +79,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     { label: 'Analytics', to: '/admin/analytics', icon: BarChart3 },
     { label: 'Audit Logs', to: '/admin/audit-logs', icon: FileText },
     { label: 'Platform Settings', to: '/admin/settings', icon: Settings },
-    { label: 'Reports', to: '/admin/reports', icon: Flag },
+    { label: 'Reports & Exports', to: '/admin/reports', icon: Flag },
     { label: 'Notifications', to: '/admin/notifications', icon: Bell },
     { label: 'System Health', to: '/admin/health', icon: Activity },
     { label: 'Mentor Verifications', to: '/admin/verifications', icon: BadgeCheck },

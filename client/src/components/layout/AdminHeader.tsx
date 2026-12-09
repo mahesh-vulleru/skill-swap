@@ -87,10 +87,10 @@ const QUICK_SEARCH_ROUTES: QuickSearchEntry[] = [
     icon: Settings,
   },
   {
-    label: 'Reports',
-    description: 'Filter pending, under review, and resolved reports',
+    label: 'Reports & Exports',
+    description: 'Generate downloadable CSV/JSON platform reports and schedules',
     to: '/admin/reports',
-    keywords: 'reports disputes tickets',
+    keywords: 'reports exports csv json schedules compliance',
     icon: Flag,
   },
   {
