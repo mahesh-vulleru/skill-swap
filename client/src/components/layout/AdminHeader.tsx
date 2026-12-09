@@ -18,6 +18,7 @@ import {
   Flag,
   HelpCircle,
   ArrowRight,
+  LifeBuoy,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -95,6 +96,13 @@ const QUICK_SEARCH_ROUTES: QuickSearchEntry[] = [
     to: '/admin/health',
     keywords: 'health system uptime database socket diagnostics',
     icon: Activity,
+  },
+  {
+    label: 'Support & Help Desk',
+    description: 'Respond to user inquiries, resolve disputes, and track ticket SLAs',
+    to: '/admin/support',
+    keywords: 'support desk tickets help dispute refund',
+    icon: LifeBuoy,
   },
   {
     label: 'Admin Help',
