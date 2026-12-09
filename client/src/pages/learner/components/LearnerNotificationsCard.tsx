@@ -22,9 +22,11 @@ import { INotification } from '../../../types';
 const NOTIFICATION_ICONS: Record<INotification['type'], React.ReactNode> = {
   exchange_request: <ArrowLeftRight className="w-4 h-4 text-forest-700" />,
   session_scheduled: <CalendarCheck className="w-4 h-4 text-sky-700" />,
+  session_completed: <CheckCheck className="w-4 h-4 text-emerald-700" />,
   message_received: <MessageSquare className="w-4 h-4 text-emerald-700" />,
   review_received: <Star className="w-4 h-4 text-amber-500" />,
   credits_awarded: <Coins className="w-4 h-4 text-action" />,
+  system_broadcast: <Bell className="w-4 h-4 text-[#D9822B]" />,
 };
 
 export const LearnerNotificationsCard: React.FC = () => {

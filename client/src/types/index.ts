@@ -130,10 +130,43 @@ export interface INotification {
   _id: string;
   title: string;
   message: string;
-  type: 'exchange_request' | 'session_scheduled' | 'message_received' | 'review_received' | 'credits_awarded';
+  type:
+    | 'exchange_request'
+    | 'session_scheduled'
+    | 'session_completed'
+    | 'message_received'
+    | 'review_received'
+    | 'credits_awarded'
+    | 'system_broadcast';
   link: string;
   read: boolean;
   createdAt: string;
+}
+
+export type AnnouncementType =
+  | 'Feature Update'
+  | 'Scheduled Maintenance'
+  | 'Community Event'
+  | 'Policy Notice';
+export type AnnouncementAudience = 'All Users' | 'Learners Only' | 'Mentors Only';
+export type AnnouncementStatus = 'Active' | 'Scheduled' | 'Archived';
+
+export interface IAnnouncement {
+  id: string;
+  title: string;
+  message: string;
+  type: AnnouncementType;
+  audience: AnnouncementAudience;
+  channels: {
+    topBanner: boolean;
+    inAppNotification: boolean;
+  };
+  status: AnnouncementStatus;
+  scheduledAt?: string;
+  publishedDate: string;
+  views: number;
+  clicks: number;
+  isPinned: boolean;
 }
 
 export interface IAnalyticsData {

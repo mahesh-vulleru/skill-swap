@@ -20,6 +20,12 @@ import {
   downloadAdminReportExport,
   listAdminReportExports,
 } from '../controllers/adminReportExportController';
+import {
+  createAnnouncementAdmin,
+  listAnnouncementsAdmin,
+  updateAnnouncementAdmin,
+  updateAnnouncementStateAdmin,
+} from '../controllers/announcementController';
 import { authenticate, requireRole } from '../middleware/authMiddleware';
 
 const router = Router();
@@ -51,5 +57,9 @@ router.put('/settings', updatePlatformSettingsAdmin);
 router.get('/audit-logs', getAuditLogsAdmin);
 router.get('/credits/ledger', getAdminCreditLedger);
 router.post('/credits/adjust', adjustAdminCredits);
+router.get('/announcements', listAnnouncementsAdmin);
+router.post('/announcements', createAnnouncementAdmin);
+router.put('/announcements/:id', updateAnnouncementAdmin);
+router.patch('/announcements/:id/state', updateAnnouncementStateAdmin);
 
 export default router;

@@ -15,6 +15,7 @@ import {
   KeyRound,
   Calendar,
   Coins,
+  Megaphone,
   HelpCircle,
   LogOut,
   X,
@@ -86,6 +87,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     { label: 'Roles & Permissions', to: '/admin/roles', icon: KeyRound },
     { label: 'Community Events', to: '/admin/events', icon: Calendar },
     { label: 'Credits & Ledger', to: '/admin/credits', icon: Coins },
+    { label: 'Announcements', to: '/admin/announcements', icon: Megaphone },
   ];
 
   const getNavItemClass = (isActive: boolean) =>
