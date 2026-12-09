@@ -23,6 +23,7 @@ import analyticsRoutes from './routes/analyticsRoutes';
 import reportRoutes from './routes/reportRoutes';
 import mentorRoutes from './routes/mentorRoutes';
 import announcementRoutes from './routes/announcementRoutes';
+import supportTicketRoutes from './routes/supportTicketRoutes';
 
 const ALLOWED_ORIGINS = new Set([
   config.clientUrl.replace(/\/+$/, ''),
@@ -87,6 +88,7 @@ export const createApp = (): Application => {
   app.use('/api/credits', creditRoutes);
   app.use('/api/notifications', notificationRoutes);
   app.use('/api/announcements', announcementRoutes);
+  app.use('/api/support-tickets', supportTicketRoutes);
   app.use('/api/admin', adminRoutes);
   app.use('/api/analytics', analyticsRoutes);
   app.use('/api/reports', reportRoutes);
