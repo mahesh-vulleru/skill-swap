@@ -482,7 +482,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                         className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-[#0F172A] transition-colors"
                       >
                         <User className="w-3.5 h-3.5 text-slate-400" />
-                        <span>Profile</span>
+                        <span>My Profile &amp; Security</span>
                       </Link>
                       <Link
                         to="/admin/settings"
