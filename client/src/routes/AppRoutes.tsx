@@ -40,6 +40,7 @@ import { AdminSystemHealthPage } from '../pages/admin/AdminSystemHealthPage';
 import { AdminVerificationsPage } from '../pages/admin/AdminVerificationsPage';
 import { AdminRolesPage } from '../pages/admin/AdminRolesPage';
 import { AdminEventsPage } from '../pages/admin/AdminEventsPage';
+import { AdminCreditsLedgerPage } from '../pages/admin/AdminCreditsLedgerPage';
 
 // Helper to determine a user's isolated role dashboard
 export const getRoleDashboard = (role?: string) => {
@@ -232,6 +233,7 @@ export const AppRoutes: React.FC = () => {
         <Route path="/admin/verifications" element={<AdminVerificationsPage />} />
         <Route path="/admin/roles" element={<AdminRolesPage />} />
         <Route path="/admin/events" element={<AdminEventsPage />} />
+        <Route path="/admin/credits" element={<AdminCreditsLedgerPage />} />
         <Route path="/admin/profile" element={<ProfilePage />} />
       </Route>
 

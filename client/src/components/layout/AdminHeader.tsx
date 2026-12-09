@@ -21,6 +21,7 @@ import {
   BadgeCheck,
   KeyRound,
   Calendar,
+  Coins,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -70,6 +71,13 @@ const QUICK_SEARCH_ROUTES: QuickSearchEntry[] = [
     to: '/admin/audit-logs',
     keywords: 'audit logs security trail history events',
     icon: FileText,
+  },
+  {
+    label: 'Credits & Ledger',
+    description: 'Track credit circulation, escrow holds, and manual adjustments',
+    to: '/admin/credits',
+    keywords: 'credits ledger escrow rewards transactions balance',
+    icon: Coins,
   },
   {
     label: 'Platform Settings',

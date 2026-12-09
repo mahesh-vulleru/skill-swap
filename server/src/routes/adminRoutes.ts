@@ -11,6 +11,10 @@ import {
 import { getReportsAdmin, updateReportAdmin } from '../controllers/reportController';
 import { getPlatformSettingsAdmin, updatePlatformSettingsAdmin } from '../controllers/settingsController';
 import { getAuditLogsAdmin } from '../controllers/auditController';
+import {
+  adjustAdminCredits,
+  getAdminCreditLedger,
+} from '../controllers/adminCreditController';
 import { authenticate, requireRole } from '../middleware/authMiddleware';
 
 const router = Router();
@@ -37,5 +41,7 @@ router.get('/settings', getPlatformSettingsAdmin);
 router.put('/settings', updatePlatformSettingsAdmin);
 
 router.get('/audit-logs', getAuditLogsAdmin);
+router.get('/credits/ledger', getAdminCreditLedger);
+router.post('/credits/adjust', adjustAdminCredits);
 
 export default router;
