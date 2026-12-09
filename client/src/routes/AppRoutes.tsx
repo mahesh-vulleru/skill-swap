@@ -37,6 +37,7 @@ import { AdminAuditLogsPage } from '../pages/admin/AdminAuditLogsPage';
 import { AdminNotificationsPage } from '../pages/admin/AdminNotificationsPage';
 import { AdminHelpPage } from '../pages/admin/AdminHelpPage';
 import { AdminSystemHealthPage } from '../pages/admin/AdminSystemHealthPage';
+import { AdminVerificationsPage } from '../pages/admin/AdminVerificationsPage';
 import { AdminRolesPage } from '../pages/admin/AdminRolesPage';
 import { AdminEventsPage } from '../pages/admin/AdminEventsPage';
 
@@ -228,6 +229,7 @@ export const AppRoutes: React.FC = () => {
         <Route path="/admin/notifications" element={<AdminNotificationsPage />} />
         <Route path="/admin/help" element={<AdminHelpPage />} />
         <Route path="/admin/health" element={<AdminSystemHealthPage />} />
+        <Route path="/admin/verifications" element={<AdminVerificationsPage />} />
         <Route path="/admin/roles" element={<AdminRolesPage />} />
         <Route path="/admin/events" element={<AdminEventsPage />} />
         <Route path="/admin/profile" element={<ProfilePage />} />

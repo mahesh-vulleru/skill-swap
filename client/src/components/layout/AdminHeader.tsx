@@ -18,6 +18,7 @@ import {
   Flag,
   HelpCircle,
   ArrowRight,
+  BadgeCheck,
   KeyRound,
   Calendar,
 } from 'lucide-react';
@@ -97,6 +98,13 @@ const QUICK_SEARCH_ROUTES: QuickSearchEntry[] = [
     to: '/admin/health',
     keywords: 'health system uptime database socket diagnostics',
     icon: Activity,
+  },
+  {
+    label: 'Mentor Verifications',
+    description: 'Review mentor credentials, portfolios, and verified badges',
+    to: '/admin/verifications',
+    keywords: 'mentor verification credentials portfolio certificates badge approve',
+    icon: BadgeCheck,
   },
   {
     label: 'Roles & Permissions',

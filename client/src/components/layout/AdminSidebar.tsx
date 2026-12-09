@@ -11,6 +11,7 @@ import {
   Flag,
   Bell,
   Activity,
+  BadgeCheck,
   KeyRound,
   Calendar,
   HelpCircle,
@@ -80,6 +81,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     { label: 'Reports', to: '/admin/reports', icon: Flag },
     { label: 'Notifications', to: '/admin/notifications', icon: Bell },
     { label: 'System Health', to: '/admin/health', icon: Activity },
+    { label: 'Mentor Verifications', to: '/admin/verifications', icon: BadgeCheck },
     { label: 'Roles & Permissions', to: '/admin/roles', icon: KeyRound },
     { label: 'Community Events', to: '/admin/events', icon: Calendar },
   ];
