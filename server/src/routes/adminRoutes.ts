@@ -26,6 +26,16 @@ import {
   updateAnnouncementAdmin,
   updateAnnouncementStateAdmin,
 } from '../controllers/announcementController';
+import {
+  checkIntegrationHealthAdmin,
+  createWebhookAdmin,
+  deleteWebhookAdmin,
+  getIntegrationsAdmin,
+  retryWebhookDeliveryAdmin,
+  testWebhookAdmin,
+  updateIntegrationAdmin,
+  updateWebhookAdmin,
+} from '../controllers/integrationController';
 import { authenticate, requireRole } from '../middleware/authMiddleware';
 
 const router = Router();
@@ -61,5 +71,13 @@ router.get('/announcements', listAnnouncementsAdmin);
 router.post('/announcements', createAnnouncementAdmin);
 router.put('/announcements/:id', updateAnnouncementAdmin);
 router.patch('/announcements/:id/state', updateAnnouncementStateAdmin);
+router.get('/integrations', getIntegrationsAdmin);
+router.put('/integrations/:key', updateIntegrationAdmin);
+router.post('/integrations/:key/health', checkIntegrationHealthAdmin);
+router.post('/integrations/webhooks', createWebhookAdmin);
+router.patch('/integrations/webhooks/:id', updateWebhookAdmin);
+router.delete('/integrations/webhooks/:id', deleteWebhookAdmin);
+router.post('/integrations/webhooks/:id/test', testWebhookAdmin);
+router.post('/integrations/deliveries/:id/retry', retryWebhookDeliveryAdmin);
 
 export default router;

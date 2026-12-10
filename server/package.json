@@ -16,6 +16,7 @@
     "test:reports": "tsx --test src/test/report.test.ts",
     "test:ledger": "tsx --test src/test/atomicCreditLedger.test.ts",
     "test:settings": "tsx --test src/test/settings.test.ts",
+    "test:integrations": "tsx --test src/test/integrations.test.ts",
     "test:analytics": "tsx --test src/test/platformAnalytics.test.ts",
     "test:audit": "tsx --test src/test/auditLogs.test.ts",
     "test:mentor-availability": "tsx --test src/test/mentorAvailability.test.ts",

@@ -18,6 +18,7 @@ import {
   Megaphone,
   LifeBuoy,
   Star,
+  Plug,
   HelpCircle,
   LogOut,
   X,
@@ -92,6 +93,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     { label: 'Announcements', to: '/admin/announcements', icon: Megaphone },
     { label: 'Support Desk', to: '/admin/support', icon: LifeBuoy },
     { label: 'Reviews & Quality', to: '/admin/reviews', icon: Star },
+    { label: 'Integrations', to: '/admin/integrations', icon: Plug },
   ];
 
   const getNavItemClass = (isActive: boolean) =>
