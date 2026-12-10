@@ -25,6 +25,7 @@ import {
   Megaphone,
   LifeBuoy,
   Star,
+  Plug,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -151,6 +152,13 @@ const QUICK_SEARCH_ROUTES: QuickSearchEntry[] = [
     to: '/admin/reviews',
     keywords: 'reviews quality ratings feedback stars flagged disputes',
     icon: Star,
+  },
+  {
+    label: 'Integrations',
+    description: 'Manage OAuth connectors, webhooks, and delivery logs',
+    to: '/admin/integrations',
+    keywords: 'integrations webhooks google zoom sendgrid stripe github slack',
+    icon: Plug,
   },
   {
     label: 'Admin Help',
