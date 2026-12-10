@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Search, Trash2, Edit2, CheckCircle2, XCircle, UserPlus, Users, Shield, Award, GraduationCap } from 'lucide-react';
 import { AdminHeader } from '../../components/layout/AdminHeader';
 import { Card } from '../../components/common/Card';
@@ -16,6 +17,7 @@ import { IUser, UserRole } from '../../types';
 
 export const UserManagementPage: React.FC = () => {
   const { success: toastSuccess, error: toastError } = useToast();
+  const location = useLocation();
 
   const [users, setUsers] = useState<IUser[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
@@ -62,6 +64,12 @@ export const UserManagementPage: React.FC = () => {
   useEffect(() => {
     fetchUsers();
   }, [searchTerm, selectedRole, selectedStatus]);
+
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('action') === 'add') {
+      setAddOpen(true);
+    }
+  }, [location.search]);
 
   const handleOpenEdit = (user: IUser) => {
     setEditingUser(user);
