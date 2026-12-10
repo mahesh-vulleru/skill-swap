@@ -14,6 +14,8 @@ export const LoginPage: React.FC = () => {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [twoFactorCode, setTwoFactorCode] = useState('');
+  const [requiresTwoFactor, setRequiresTwoFactor] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -22,7 +24,7 @@ export const LoginPage: React.FC = () => {
     setError(null);
     setLoading(true);
     try {
-      const loggedInUser = await login(email, password);
+      const loggedInUser = await login(email, password, requiresTwoFactor ? twoFactorCode : undefined);
       if (loggedInUser?.role === 'admin') {
         navigate('/admin', { replace: true });
       } else if (loggedInUser?.role === 'mentor') {
@@ -31,6 +33,11 @@ export const LoginPage: React.FC = () => {
         navigate('/learner/dashboard', { replace: true });
       }
     } catch (err: any) {
+      if (err.code === 'TWO_FACTOR_REQUIRED') {
+        setRequiresTwoFactor(true);
+        setError('Enter your authenticator code or a one-time recovery code.');
+        return;
+      }
       setError(err.message || 'Invalid credentials');
     } finally {
       setLoading(false);
@@ -94,6 +101,18 @@ export const LoginPage: React.FC = () => {
                   Forgot password?
                 </button>
               </div>
+
+              {requiresTwoFactor && (
+                <Input
+                  label="Authenticator or Recovery Code"
+                  type="text"
+                  required
+                  placeholder="6-digit code or recovery code"
+                  value={twoFactorCode}
+                  onChange={(e) => setTwoFactorCode(e.target.value)}
+                  leftIcon={<Lock className="w-4 h-4" />}
+                />
+              )}
               <Input
                 type="password"
                 required
