@@ -26,7 +26,9 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     const message = error.response?.data?.message || error.message || 'Something went wrong';
-    return Promise.reject(new Error(message));
+    const enhanced = new Error(message) as Error & { code?: string };
+    enhanced.code = error.response?.data?.code;
+    return Promise.reject(enhanced);
   }
 );
 

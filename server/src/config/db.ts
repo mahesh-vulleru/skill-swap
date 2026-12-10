@@ -6,6 +6,13 @@ let inMemoryMode = false;
 export const isInMemoryMode = (): boolean =>
   inMemoryMode && mongoose.connection.readyState !== 1;
 
+export const setInMemoryModeForTests = (enabled: boolean): void => {
+  if (process.env.NODE_ENV !== 'test') {
+    throw new Error('In-memory test mode is only available during tests.');
+  }
+  inMemoryMode = enabled;
+};
+
 /**
  * Establishes the MongoDB connection.
  *

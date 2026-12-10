@@ -18,6 +18,20 @@ export interface IUser extends Document {
   bio: string;
   location: string;
   timezone: string;
+  adminDigestPreferences?: {
+    highPriorityTickets: boolean;
+    moderationFlags: boolean;
+    systemWarnings: boolean;
+  };
+  twoFactorEnabled?: boolean;
+  twoFactorSecretEncrypted?: string;
+  twoFactorSecretIv?: string;
+  twoFactorSecretTag?: string;
+  pendingTwoFactorSecretEncrypted?: string;
+  pendingTwoFactorSecretIv?: string;
+  pendingTwoFactorSecretTag?: string;
+  recoveryCodeHashes?: string[];
+  securityVersion?: number;
   role: UserRole;
   credits: number;
   rating: number;
@@ -49,6 +63,20 @@ const UserSchema = new Schema<IUser>(
     bio: { type: String, default: 'Passionate about learning and exchanging skills on SkillSwap!' },
     location: { type: String, default: 'San Francisco, CA' },
     timezone: { type: String, default: 'UTC' },
+    adminDigestPreferences: {
+      highPriorityTickets: { type: Boolean, default: true },
+      moderationFlags: { type: Boolean, default: true },
+      systemWarnings: { type: Boolean, default: true },
+    },
+    twoFactorEnabled: { type: Boolean, default: false },
+    twoFactorSecretEncrypted: { type: String, select: false },
+    twoFactorSecretIv: { type: String, select: false },
+    twoFactorSecretTag: { type: String, select: false },
+    pendingTwoFactorSecretEncrypted: { type: String, select: false },
+    pendingTwoFactorSecretIv: { type: String, select: false },
+    pendingTwoFactorSecretTag: { type: String, select: false },
+    recoveryCodeHashes: { type: [String], default: [], select: false },
+    securityVersion: { type: Number, default: 0 },
     role: {
       type: String,
       enum: ['learner', 'mentor', 'learner_mentor', 'admin'],

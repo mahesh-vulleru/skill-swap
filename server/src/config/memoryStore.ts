@@ -18,6 +18,21 @@ export interface MemoryUser {
   coverImage: string;
   bio: string;
   location: string;
+  timezone?: string;
+  adminDigestPreferences?: {
+    highPriorityTickets: boolean;
+    moderationFlags: boolean;
+    systemWarnings: boolean;
+  };
+  twoFactorEnabled?: boolean;
+  twoFactorSecretEncrypted?: string;
+  twoFactorSecretIv?: string;
+  twoFactorSecretTag?: string;
+  pendingTwoFactorSecretEncrypted?: string;
+  pendingTwoFactorSecretIv?: string;
+  pendingTwoFactorSecretTag?: string;
+  recoveryCodeHashes?: string[];
+  securityVersion?: number;
   role: UserRole;
   credits: number;
   rating: number;
@@ -116,7 +131,17 @@ const exchanges: MemoryExchange[] = [];
 let seeded = false;
 
 export const sanitizeMemoryUser = (user: MemoryUser) => {
-  const { password: _password, ...safe } = user;
+  const {
+    password: _password,
+    twoFactorSecretEncrypted: _secret,
+    twoFactorSecretIv: _iv,
+    twoFactorSecretTag: _tag,
+    pendingTwoFactorSecretEncrypted: _pendingSecret,
+    pendingTwoFactorSecretIv: _pendingIv,
+    pendingTwoFactorSecretTag: _pendingTag,
+    recoveryCodeHashes: _codes,
+    ...safe
+  } = user;
   return {
     ...safe,
     skillsOffered: [...user.skillsOffered],
@@ -230,6 +255,14 @@ export const seedInMemoryStore = async (): Promise<void> => {
       coverImage: '',
       bio: 'SkillSwap Platform Administrator & Community Coordinator.',
       location: 'New York, NY',
+      timezone: 'UTC',
+      adminDigestPreferences: {
+        highPriorityTickets: true,
+        moderationFlags: true,
+        systemWarnings: true,
+      },
+      twoFactorEnabled: false,
+      securityVersion: 0,
       role: 'admin',
       credits: 999,
       rating: 5.0,
@@ -404,6 +437,14 @@ export const createMemoryUser = (input: {
     coverImage: '',
     bio: '',
     location: '',
+    timezone: 'UTC',
+    adminDigestPreferences: {
+      highPriorityTickets: true,
+      moderationFlags: true,
+      systemWarnings: true,
+    },
+    twoFactorEnabled: false,
+    securityVersion: 0,
     role: input.role,
     credits: input.credits,
     rating: 5.0,
