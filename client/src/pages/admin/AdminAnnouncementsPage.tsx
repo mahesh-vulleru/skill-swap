@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   Megaphone,
   Pin,
@@ -66,6 +67,7 @@ export const countAnnouncementStatuses = (announcements: IAnnouncement[]) => ({
 
 export const AdminAnnouncementsPage: React.FC = () => {
   const toast = useToast();
+  const location = useLocation();
 
   const [announcements, setAnnouncements] = useState<IAnnouncement[]>([]);
   const [activeTab, setActiveTab] = useState<StatusTab>('All');
@@ -135,6 +137,12 @@ export const AdminAnnouncementsPage: React.FC = () => {
     setFormError(null);
     setModalOpen(true);
   };
+
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('action') === 'compose') {
+      openCreateModal();
+    }
+  }, [location.search]);
 
   const openEditModal = (item: IAnnouncement) => {
     setEditingItem(item);

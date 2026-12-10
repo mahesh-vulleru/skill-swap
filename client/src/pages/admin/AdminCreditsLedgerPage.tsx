@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   Coins,
   Lock,
@@ -80,6 +81,7 @@ const PAGE_SIZE = 6;
 
 export const AdminCreditsLedgerPage: React.FC = () => {
   const toast = useToast();
+  const location = useLocation();
 
   const [transactions, setTransactions] = useState<LedgerTransaction[]>([]);
   const [users, setUsers] = useState<LedgerUser[]>([]);
@@ -134,6 +136,12 @@ export const AdminCreditsLedgerPage: React.FC = () => {
   useEffect(() => {
     void fetchLedger();
   }, [fetchLedger]);
+
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('action') === 'adjust') {
+      setAdjustOpen(true);
+    }
+  }, [location.search]);
 
   const filteredTransactions = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
