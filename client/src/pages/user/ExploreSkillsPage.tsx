@@ -197,15 +197,25 @@ export const ExploreSkillsPage: React.FC = () => {
                       </span>
                     </div>
 
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      className="w-full"
-                      onClick={() => navigate(`/matches?skill=${encodeURIComponent(skill.title)}`)}
-                      rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
-                    >
-                      Find Peer Mentors
-                    </Button>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="w-full"
+                        onClick={() => navigate(`/skills/${skill._id}`)}
+                      >
+                        View Details
+                      </Button>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        className="w-full"
+                        onClick={() => navigate(`/matches?skill=${encodeURIComponent(skill.title)}`)}
+                        rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
+                      >
+                        Mentors
+                      </Button>
+                    </div>
                   </div>
                 </Card>
               ))}

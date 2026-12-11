@@ -130,6 +130,10 @@ export const Sidebar: React.FC = () => {
                     <LayoutDashboard className="w-4 h-4" />
                     <span>Mentor Hub</span>
                   </NavLink>
+                  <NavLink to="/mentor/availability" onClick={handleNavClick} className={navItemClass}>
+                    <CalendarCheck className="w-4 h-4" />
+                    <span>Smart Availability</span>
+                  </NavLink>
                   <NavLink to="/exchange-requests" onClick={handleNavClick} className={navItemClass}>
                     <Repeat className="w-4 h-4" />
                     <span>Student Requests</span>
@@ -184,6 +188,10 @@ export const Sidebar: React.FC = () => {
                   <NavLink to="/learner/dashboard" onClick={handleNavClick} className={navItemClass}>
                     <LayoutDashboard className="w-4 h-4" />
                     <span>Learner Hub</span>
+                  </NavLink>
+                  <NavLink to="/my-learning" onClick={handleNavClick} className={navItemClass}>
+                    <BookOpen className="w-4 h-4" />
+                    <span>My Learning</span>
                   </NavLink>
                   <NavLink to="/skills" onClick={handleNavClick} className={navItemClass}>
                     <Search className="w-4 h-4" />

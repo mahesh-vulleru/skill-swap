@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
   MapPin,
   Clock,
@@ -8,6 +9,8 @@ import {
   Trash2,
   Edit3,
   Coins,
+  MessageSquare,
+  CalendarCheck,
 } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { Card } from '../../components/common/Card';
@@ -20,14 +23,31 @@ import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
 import { Textarea } from '../../components/common/Textarea';
 import { ConfirmationDialog } from '../../components/common/ConfirmationDialog';
+import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { api } from '../../services/api';
-import { IReview } from '../../types';
+import { IReview, IUser } from '../../types';
+import {
+  PROFILE_LIMITS,
+  ProfileFieldErrors,
+  extractApiErrorMessage,
+  validateProfileDetails,
+} from '../../utils/profileValidation';
+import {
+  SKILL_LIMITS,
+  getSkillApiError,
+  validateSkillEntry,
+} from '../../utils/skillValidation';
 
 export const ProfilePage: React.FC = () => {
   const { user, updateUserProfile } = useAuth();
+  const { id: paramUserId } = useParams<{ id?: string }>();
+  const navigate = useNavigate();
   const { success, error: toastError } = useToast();
+  const isOwnProfile = !paramUserId || paramUserId === user?._id;
+  const [publicUser, setPublicUser] = useState<IUser | null>(null);
+  const [loadingPublic, setLoadingPublic] = useState(false);
   const [reviews, setReviews] = useState<IReview[]>([]);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isAddSkillModalOpen, setIsAddSkillModalOpen] = useState(false);
@@ -42,14 +62,20 @@ export const ProfilePage: React.FC = () => {
   const [bio, setBio] = useState(user?.bio || '');
   const [location, setLocation] = useState(user?.location || '');
   const [availability, setAvailability] = useState(user?.availability || '');
+  const [profileErrors, setProfileErrors] = useState<ProfileFieldErrors>({});
+  const [profileApiError, setProfileApiError] = useState<string | null>(null);
+  const [savingProfile, setSavingProfile] = useState(false);
 
   // Add skill form state
   const [newSkillName, setNewSkillName] = useState('');
   const [newSkillCategory, setNewSkillCategory] = useState('Programming');
   const [newSkillLevel, setNewSkillLevel] = useState<'Beginner' | 'Intermediate' | 'Advanced' | 'Expert'>('Intermediate');
+  const [skillError, setSkillError] = useState<string | undefined>(undefined);
+  const [skillApiError, setSkillApiError] = useState<string | null>(null);
+  const [savingSkill, setSavingSkill] = useState(false);
 
   useEffect(() => {
-    if (user) {
+    if (isOwnProfile && user) {
       setName(user.name);
       setBio(user.bio);
       setLocation(user.location);
@@ -60,45 +86,122 @@ export const ProfilePage: React.FC = () => {
           if (res.data?.success) setReviews(res.data.reviews || []);
         })
         .catch(console.error);
+    } else if (paramUserId) {
+      setLoadingPublic(true);
+      api.get(`/users/${paramUserId}`)
+        .then((res) => {
+          if (res.data?.success) setPublicUser(res.data.user);
+        })
+        .catch((err) => {
+          console.error('Failed to load user profile:', err);
+          toastError('User profile could not be loaded.');
+        })
+        .finally(() => setLoadingPublic(false));
+
+      api.get(`/reviews/user/${paramUserId}`)
+        .then((res) => {
+          if (res.data?.success) setReviews(res.data.reviews || []);
+        })
+        .catch(console.error);
     }
-  }, [user]);
+  }, [paramUserId, user, isOwnProfile]);
+
+  const activeProfile = isOwnProfile ? user : publicUser;
+
+  const openEditModal = () => {
+    if (user) {
+      setName(user.name || '');
+      setBio(user.bio || '');
+      setLocation(user.location || '');
+      setAvailability(user.availability || '');
+    }
+    setProfileErrors({});
+    setProfileApiError(null);
+    setIsEditModalOpen(true);
+  };
 
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingProfile) return;
+
+    const validation = validateProfileDetails({ name, bio, location, availability });
+    if (!validation.valid) {
+      setProfileErrors(validation.errors);
+      setProfileApiError(null);
+      return;
+    }
+
+    setProfileErrors({});
+    setProfileApiError(null);
+    setSavingProfile(true);
+
     try {
-      await updateUserProfile({ name, bio, location, availability });
+      await updateUserProfile(validation.sanitized);
       success('Profile details updated successfully!');
       setIsEditModalOpen(false);
-    } catch {
-      toastError('Failed to update profile.');
+    } catch (err) {
+      const msg = extractApiErrorMessage(err, 'Failed to update profile.');
+      setProfileApiError(msg);
+      toastError(msg);
+    } finally {
+      setSavingProfile(false);
     }
+  };
+
+  const openAddSkillModal = (type: 'offer' | 'want') => {
+    setSkillType(type);
+    setNewSkillName('');
+    setSkillError(undefined);
+    setSkillApiError(null);
+    setIsAddSkillModalOpen(true);
+  };
+
+  const closeAddSkillModal = () => {
+    setIsAddSkillModalOpen(false);
+    setSkillError(undefined);
+    setSkillApiError(null);
   };
 
   const handleAddSkill = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newSkillName.trim()) return;
+    if (savingSkill) return;
 
-    const newSkill = {
-      name: newSkillName.trim(),
-      category: newSkillCategory,
-      level: newSkillLevel,
-    };
+    const currentList =
+      skillType === 'offer' ? user?.skillsOffered || [] : user?.skillsWanted || [];
+
+    const validation = validateSkillEntry(
+      { name: newSkillName, category: newSkillCategory, level: newSkillLevel },
+      currentList
+    );
+
+    if (!validation.valid || !validation.skill) {
+      setSkillError(validation.error || 'Please enter a valid skill.');
+      setSkillApiError(null);
+      return;
+    }
+
+    const newSkill = validation.skill;
+    setSkillError(undefined);
+    setSkillApiError(null);
+    setSavingSkill(true);
 
     try {
       if (skillType === 'offer') {
-        const updated = [...(user?.skillsOffered || []), newSkill];
-        await updateUserProfile({ skillsOffered: updated });
+        await updateUserProfile({ skillsOffered: [...currentList, newSkill] });
         success(`Added "${newSkill.name}" to your offered skills!`);
       } else {
-        const updated = [...(user?.skillsWanted || []), newSkill];
-        await updateUserProfile({ skillsWanted: updated });
+        await updateUserProfile({ skillsWanted: [...currentList, newSkill] });
         success(`Added "${newSkill.name}" to your learning goals!`);
       }
 
       setNewSkillName('');
       setIsAddSkillModalOpen(false);
-    } catch {
-      toastError('Failed to add skill.');
+    } catch (err) {
+      const msg = getSkillApiError(err, 'Failed to add skill.');
+      setSkillApiError(msg);
+      toastError(msg);
+    } finally {
+      setSavingSkill(false);
     }
   };
 
@@ -120,32 +223,59 @@ export const ProfilePage: React.FC = () => {
     }
   };
 
+  if (loadingPublic) {
+    return <LoadingSpinner message="Loading user profile..." />;
+  }
+
+  if (!activeProfile) {
+    return (
+      <div className="min-h-screen bg-cream-100 flex flex-col">
+        <Header title="User Profile" />
+        <div className="p-8 text-center text-stone-500">User not found or unavailable.</div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-cream-100 flex flex-col">
-      <Header title="My Profile" subtitle="Manage your public information, skills portfolio, and peer reviews" />
+      <Header
+        title={isOwnProfile ? 'My Profile' : `${activeProfile.name}'s Profile`}
+        subtitle={isOwnProfile ? 'Manage your public information, skills portfolio, and peer reviews' : 'Community member profile & knowledge exchange portfolio'}
+      />
 
       <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6 sm:space-y-8">
-        <Breadcrumbs items={[{ label: 'Profile' }]} />
+        <Breadcrumbs items={[{ label: isOwnProfile ? 'Profile' : activeProfile.name }]} />
 
         {/* Profile Header & Cover Card */}
         <div className="relative rounded-2xl sm:rounded-3xl bg-white border border-stone-200/80 shadow-elevated overflow-hidden">
           {/* Cover Photo */}
           <div className="h-36 sm:h-48 md:h-60 w-full relative overflow-hidden bg-gradient-to-r from-forest-800 to-forest-600">
             <img
-              src={user?.coverImage || 'https://images.unsplash.com/photo-1557683316-973673baf926?auto=format&fit=crop&w=1200&q=80'}
+              src={activeProfile.coverImage || 'https://images.unsplash.com/photo-1557683316-973673baf926?auto=format&fit=crop&w=1200&q=80'}
               alt="Cover"
               className="w-full h-full object-cover opacity-60"
             />
             <div className="absolute top-4 right-4">
-              <Button
-                variant="outline"
-                size="sm"
-                className="bg-white/90 backdrop-blur-md shadow-sm"
-                onClick={() => setIsEditModalOpen(true)}
-                leftIcon={<Edit3 className="w-3.5 h-3.5" />}
-              >
-                Edit Profile
-              </Button>
+              {isOwnProfile ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="bg-white/90 backdrop-blur-md shadow-sm"
+                  onClick={openEditModal}
+                  leftIcon={<Edit3 className="w-3.5 h-3.5" />}
+                >
+                  Edit Profile
+                </Button>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <Button variant="primary" size="sm" onClick={() => navigate(`/chat/${activeProfile._id}`)} leftIcon={<MessageSquare className="w-3.5 h-3.5" />}>
+                    Chat
+                  </Button>
+                  <Button variant="forest" size="sm" onClick={() => navigate(`/schedule?partnerId=${activeProfile._id}`)} leftIcon={<CalendarCheck className="w-3.5 h-3.5" />}>
+                    Schedule Session
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
 
@@ -154,29 +284,29 @@ export const ProfilePage: React.FC = () => {
             <div className="flex flex-col md:flex-row md:items-end justify-between -mt-12 sm:-mt-16 md:-mt-20 gap-4 mb-6">
               <div className="flex flex-col sm:flex-row sm:items-end gap-4 sm:gap-5">
                 <Avatar
-                  src={user?.avatar}
-                  name={user?.name || 'User'}
+                  src={activeProfile.avatar}
+                  name={activeProfile.name || 'User'}
                   size="2xl"
                   className="ring-4 ring-white shadow-xl bg-white rounded-full"
                 />
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                     <h2 className="text-xl sm:text-2xl font-bold text-stone-900 font-['Plus_Jakarta_Sans'] truncate">
-                      {user?.name}
+                      {activeProfile.name}
                     </h2>
                     <Badge variant="forest">
-                      {user?.role === 'learner_mentor' ? 'Learner & Mentor' : user?.role}
+                      {activeProfile.role === 'learner_mentor' ? 'Learner & Mentor' : activeProfile.role}
                     </Badge>
                   </div>
                   <div className="flex flex-wrap items-center gap-3 sm:gap-4 mt-2 text-xs text-stone-500 font-medium">
                     <span className="flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5 text-stone-400" /> {user?.location || 'Remote'}
+                      <MapPin className="w-3.5 h-3.5 text-stone-400" /> {activeProfile.location || 'Remote'}
                     </span>
                     <span className="flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5 text-stone-400" /> {user?.availability || 'Flexible'}
+                      <Clock className="w-3.5 h-3.5 text-stone-400" /> {activeProfile.availability || 'Flexible'}
                     </span>
                     <span className="flex items-center gap-1 font-bold text-amber-600">
-                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" /> {user?.rating ?? 4.9} ({reviews.length} reviews)
+                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" /> {activeProfile.rating ?? 4.9} ({reviews.length} reviews)
                     </span>
                   </div>
                 </div>
@@ -185,24 +315,24 @@ export const ProfilePage: React.FC = () => {
               <div className="flex items-center gap-2 sm:gap-3">
                 <div className="px-3 sm:px-4 py-2 rounded-xl bg-orange-50 border border-orange-200/60 text-action flex items-center gap-2">
                   <Coins className="w-4 h-4" />
-                  <span className="text-xs sm:text-sm font-bold">{user?.credits ?? 0} Credits</span>
+                  <span className="text-xs sm:text-sm font-bold">{activeProfile.credits ?? 0} Credits</span>
                 </div>
                 <div className="px-3 sm:px-4 py-2 rounded-xl bg-forest-50 border border-forest-200/60 text-forest-700 flex items-center gap-2">
                   <Award className="w-4 h-4" />
-                  <span className="text-xs sm:text-sm font-bold">{user?.reputationScore ?? 100} Rep</span>
+                  <span className="text-xs sm:text-sm font-bold">{activeProfile.reputationScore ?? 100} Rep</span>
                 </div>
               </div>
             </div>
 
             <p className="text-xs sm:text-sm text-stone-600 leading-relaxed max-w-3xl">
-              {user?.bio || 'No bio provided yet.'}
+              {activeProfile.bio || 'No bio provided yet.'}
             </p>
 
             {/* Achievement Badges Row */}
             <div className="mt-6 pt-6 border-t border-stone-100 flex flex-wrap items-center gap-2">
               <span className="text-xs font-bold text-stone-500 uppercase tracking-wide mr-2">Badges:</span>
-              {user?.badges && user.badges.length > 0 ? (
-                user.badges.map((badge, idx) => (
+              {activeProfile.badges && activeProfile.badges.length > 0 ? (
+                activeProfile.badges.map((badge, idx) => (
                   <Badge key={idx} variant="purple" size="md" icon={<Award className="w-3.5 h-3.5" />}>
                     {badge}
                   </Badge>
@@ -223,19 +353,12 @@ export const ProfilePage: React.FC = () => {
                 <h3 className="text-base font-bold text-stone-900">Skills I Offer (Mentorship)</h3>
                 <p className="text-xs text-stone-500">Skills you teach to other members to earn credits</p>
               </div>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => { setSkillType('offer'); setIsAddSkillModalOpen(true); }}
-                leftIcon={<Plus className="w-3.5 h-3.5" />}
-              >
-                Add Offer
-              </Button>
+              {isOwnProfile && <Button variant="primary" size="sm" onClick={() => openAddSkillModal('offer')} leftIcon={<Plus className="w-3.5 h-3.5" />}>Add Offer</Button>}
             </div>
 
             <div className="space-y-3">
-              {user?.skillsOffered && user.skillsOffered.length > 0 ? (
-                user.skillsOffered.map((skill, index) => (
+              {activeProfile.skillsOffered && activeProfile.skillsOffered.length > 0 ? (
+                activeProfile.skillsOffered.map((skill, index) => (
                   <div key={index} className="p-3.5 rounded-xl bg-stone-50 border border-stone-200/70 flex items-center justify-between">
                     <div>
                       <h5 className="text-sm font-bold text-stone-900">{skill.name}</h5>
@@ -243,7 +366,7 @@ export const ProfilePage: React.FC = () => {
                     </div>
                     <div className="flex items-center gap-2">
                       <Badge variant="forest" size="sm">{skill.level}</Badge>
-                      <button
+                      {isOwnProfile && <button
                         onClick={() => {
                           setSkillToDelete({ index, type: 'offer', name: skill.name });
                           setDeleteConfirmOpen(true);
@@ -252,7 +375,7 @@ export const ProfilePage: React.FC = () => {
                         title="Remove skill"
                       >
                         <Trash2 className="w-4 h-4" />
-                      </button>
+                      </button>}
                     </div>
                   </div>
                 ))
@@ -269,19 +392,19 @@ export const ProfilePage: React.FC = () => {
                 <h3 className="text-base font-bold text-stone-900">Skills I Want (Learning Goals)</h3>
                 <p className="text-xs text-stone-500">Skills you want to learn from community mentors</p>
               </div>
-              <Button
+              {isOwnProfile && <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => { setSkillType('want'); setIsAddSkillModalOpen(true); }}
+                onClick={() => openAddSkillModal('want')}
                 leftIcon={<Plus className="w-3.5 h-3.5" />}
               >
                 Add Goal
-              </Button>
+              </Button>}
             </div>
 
             <div className="space-y-3">
-              {user?.skillsWanted && user.skillsWanted.length > 0 ? (
-                user.skillsWanted.map((skill, index) => (
+              {activeProfile.skillsWanted && activeProfile.skillsWanted.length > 0 ? (
+                activeProfile.skillsWanted.map((skill, index) => (
                   <div key={index} className="p-3.5 rounded-xl bg-stone-50 border border-stone-200/70 flex items-center justify-between">
                     <div>
                       <h5 className="text-sm font-bold text-stone-900">{skill.name}</h5>
@@ -289,7 +412,7 @@ export const ProfilePage: React.FC = () => {
                     </div>
                     <div className="flex items-center gap-2">
                       <Badge variant="orange" size="sm">{skill.level}</Badge>
-                      <button
+                      {isOwnProfile && <button
                         onClick={() => {
                           setSkillToDelete({ index, type: 'want', name: skill.name });
                           setDeleteConfirmOpen(true);
@@ -298,7 +421,7 @@ export const ProfilePage: React.FC = () => {
                         title="Remove skill"
                       >
                         <Trash2 className="w-4 h-4" />
-                      </button>
+                      </button>}
                     </div>
                   </div>
                 ))
@@ -361,40 +484,92 @@ export const ProfilePage: React.FC = () => {
       </div>
 
       {/* Edit Profile Modal */}
-      <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} title="Edit Profile Details">
-        <form onSubmit={handleUpdateProfile} className="space-y-4">
+      <Modal
+        isOpen={isEditModalOpen}
+        onClose={() => {
+          setIsEditModalOpen(false);
+          setProfileErrors({});
+          setProfileApiError(null);
+        }}
+        title="Edit Profile Details"
+      >
+        <form onSubmit={handleUpdateProfile} noValidate className="space-y-4">
+          {profileApiError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
+            >
+              {profileApiError}
+            </div>
+          )}
           <Input
             label="Full Name"
             type="text"
             required
+            maxLength={PROFILE_LIMITS.NAME_MAX}
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            error={profileErrors.name}
+            aria-invalid={Boolean(profileErrors.name)}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (profileErrors.name) setProfileErrors((prev) => ({ ...prev, name: undefined }));
+            }}
           />
           <Input
             label="Location"
             type="text"
+            maxLength={PROFILE_LIMITS.LOCATION_MAX}
             placeholder="e.g. San Francisco, CA"
             value={location}
-            onChange={(e) => setLocation(e.target.value)}
+            error={profileErrors.location}
+            aria-invalid={Boolean(profileErrors.location)}
+            onChange={(e) => {
+              setLocation(e.target.value);
+              if (profileErrors.location) setProfileErrors((prev) => ({ ...prev, location: undefined }));
+            }}
           />
           <Input
             label="Availability Schedule"
             type="text"
+            required
+            maxLength={PROFILE_LIMITS.AVAILABILITY_MAX}
             placeholder="e.g. Weekday evenings, Weekends"
             value={availability}
-            onChange={(e) => setAvailability(e.target.value)}
+            error={profileErrors.availability}
+            aria-invalid={Boolean(profileErrors.availability)}
+            onChange={(e) => {
+              setAvailability(e.target.value);
+              if (profileErrors.availability) setProfileErrors((prev) => ({ ...prev, availability: undefined }));
+            }}
           />
           <Textarea
             label="Bio / Expertise Statement"
             rows={3}
+            showCount
+            maxLength={PROFILE_LIMITS.BIO_MAX}
+            helperText={`Share your learning goals and mentoring strengths (up to ${PROFILE_LIMITS.BIO_MAX} characters).`}
             value={bio}
-            onChange={(e) => setBio(e.target.value)}
+            error={profileErrors.bio}
+            aria-invalid={Boolean(profileErrors.bio)}
+            onChange={(e) => {
+              setBio(e.target.value);
+              if (profileErrors.bio) setProfileErrors((prev) => ({ ...prev, bio: undefined }));
+            }}
           />
           <div className="pt-2 flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={() => setIsEditModalOpen(false)}>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={savingProfile}
+              onClick={() => {
+                setIsEditModalOpen(false);
+                setProfileErrors({});
+                setProfileApiError(null);
+              }}
+            >
               Cancel
             </Button>
-            <Button type="submit" variant="primary">
+            <Button type="submit" variant="primary" isLoading={savingProfile}>
               Save Changes
             </Button>
           </div>
@@ -404,17 +579,31 @@ export const ProfilePage: React.FC = () => {
       {/* Add Skill Modal */}
       <Modal
         isOpen={isAddSkillModalOpen}
-        onClose={() => setIsAddSkillModalOpen(false)}
+        onClose={closeAddSkillModal}
         title={skillType === 'offer' ? 'Add Skill You Can Teach' : 'Add Skill You Want to Learn'}
       >
-        <form onSubmit={handleAddSkill} className="space-y-4">
+        <form onSubmit={handleAddSkill} noValidate className="space-y-4">
+          {skillApiError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
+            >
+              {skillApiError}
+            </div>
+          )}
           <Input
             label="Skill Name"
             type="text"
             required
+            maxLength={SKILL_LIMITS.NAME_MAX}
             placeholder="e.g. Next.js, Figma, Spanish, Python"
             value={newSkillName}
-            onChange={(e) => setNewSkillName(e.target.value)}
+            error={skillError}
+            aria-invalid={Boolean(skillError)}
+            onChange={(e) => {
+              setNewSkillName(e.target.value);
+              if (skillError) setSkillError(undefined);
+            }}
           />
           <Select
             label="Category"
@@ -441,10 +630,10 @@ export const ProfilePage: React.FC = () => {
             ]}
           />
           <div className="pt-2 flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={() => setIsAddSkillModalOpen(false)}>
+            <Button type="button" variant="ghost" disabled={savingSkill} onClick={closeAddSkillModal}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary">
+            <Button type="submit" variant="primary" isLoading={savingSkill}>
               Add to Profile
             </Button>
           </div>

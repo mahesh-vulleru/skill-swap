@@ -9,7 +9,19 @@
     "start": "node dist/server.js",
     "seed": "tsx src/utils/seedData.ts",
     "test": "tsx src/test/foundationTest.ts",
-    "test:foundation": "tsx src/test/foundationTest.ts"
+    "test:foundation": "tsx src/test/foundationTest.ts",
+    "test:matching": "tsx --test src/test/matchingService.test.ts",
+    "test:availability": "tsx --test src/test/availabilityService.test.ts",
+    "test:conflicts": "tsx --test src/test/sessionConflicts.test.ts",
+    "test:reports": "tsx --test src/test/report.test.ts",
+    "test:ledger": "tsx --test src/test/atomicCreditLedger.test.ts",
+    "test:settings": "tsx --test src/test/settings.test.ts",
+    "test:integrations": "tsx --test src/test/integrations.test.ts",
+    "test:admin-security": "tsx --test src/test/adminSecurity.test.ts",
+    "test:analytics": "tsx --test src/test/platformAnalytics.test.ts",
+    "test:audit": "tsx --test src/test/auditLogs.test.ts",
+    "test:mentor-availability": "tsx --test src/test/mentorAvailability.test.ts",
+    "test:security": "tsx src/test/securityAuditTest.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
@@ -19,6 +31,7 @@
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.12.0",
     "morgan": "^1.10.0",
+    "qrcode": "^1.5.4",
     "socket.io": "^4.8.1"
   },
   "devDependencies": {
@@ -28,8 +41,8 @@
     "@types/jsonwebtoken": "^9.0.9",
     "@types/morgan": "^1.9.9",
     "@types/node": "^22.13.9",
+    "@types/qrcode": "^1.5.6",
     "tsx": "^4.19.3",
     "typescript": "^5.8.2"
   }
 }
-

@@ -1,13 +1,13 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { IUser, UserRole } from '../types';
 import { api } from '../services/api';
-import { getSocket } from '../services/socket';
+import { getSocket, disconnectSocket } from '../services/socket';
 
 interface AuthContextType {
   user: IUser | null;
   token: string | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<IUser | null>;
+  login: (email: string, password: string, twoFactorCode?: string) => Promise<IUser | null>;
   register: (data: { name: string; email: string; password: string; role?: UserRole }) => Promise<void>;
   logout: () => void;
   updateUserProfile: (updatedData: Partial<IUser>) => Promise<void>;
@@ -53,10 +53,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     fetchMe();
   }, [token]);
 
-  const login = async (email: string, password: string): Promise<IUser | null> => {
+  const login = async (
+    email: string,
+    password: string,
+    twoFactorCode?: string
+  ): Promise<IUser | null> => {
     setLoading(true);
     try {
-      const res = await api.post('/auth/login', { email, password });
+      const res = await api.post('/auth/login', { email, password, twoFactorCode });
       if (res.data.success) {
         localStorage.setItem('skillswap_token', res.data.token);
         setToken(res.data.token);
@@ -84,6 +88,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
+    void api.post('/auth/logout').catch(() => undefined);
+    disconnectSocket();
     localStorage.removeItem('skillswap_token');
     setToken(null);
     setUser(null);

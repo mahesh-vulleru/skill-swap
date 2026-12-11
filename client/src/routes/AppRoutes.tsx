@@ -10,7 +10,13 @@ import { LandingPage } from '../pages/landing/LandingPage';
 import { LoginPage } from '../pages/auth/LoginPage';
 import { RegisterPage } from '../pages/auth/RegisterPage';
 import { MentorDashboardPage } from '../pages/mentor/MentorDashboardPage';
+import { MentorAvailabilityPage } from '../pages/mentor/MentorAvailabilityPage';
 import { LearnerDashboardPage } from '../pages/learner/LearnerDashboardPage';
+import { LearnerMyLearningPage } from '../pages/learner/LearnerMyLearningPage';
+import { LearnerSkillDetailsPage } from '../pages/learner/LearnerSkillDetailsPage';
+import { LearnerMentorDetailsPage } from '../pages/learner/LearnerMentorDetailsPage';
+import { LearnerSessionDetailsPage } from '../pages/learner/LearnerSessionDetailsPage';
+import { LearnerExchangeDetailsPage } from '../pages/learner/LearnerExchangeDetailsPage';
 import { ProfilePage } from '../pages/user/ProfilePage';
 import { ExploreSkillsPage } from '../pages/user/ExploreSkillsPage';
 import { FindPartnersPage } from '../pages/user/FindPartnersPage';
@@ -28,9 +34,22 @@ import { PlatformAnalyticsPage } from '../pages/admin/PlatformAnalyticsPage';
 import { AdminModerationPage } from '../pages/admin/AdminModerationPage';
 import { AdminSettingsPage } from '../pages/admin/AdminSettingsPage';
 import { AdminAuditLogsPage } from '../pages/admin/AdminAuditLogsPage';
+import { AdminNotificationsPage } from '../pages/admin/AdminNotificationsPage';
+import { AdminHelpPage } from '../pages/admin/AdminHelpPage';
+import { AdminSystemHealthPage } from '../pages/admin/AdminSystemHealthPage';
+import { AdminVerificationsPage } from '../pages/admin/AdminVerificationsPage';
+import { AdminRolesPage } from '../pages/admin/AdminRolesPage';
+import { AdminEventsPage } from '../pages/admin/AdminEventsPage';
+import { AdminCreditsLedgerPage } from '../pages/admin/AdminCreditsLedgerPage';
+import { AdminReportsPage } from '../pages/admin/AdminReportsPage';
+import { AdminAnnouncementsPage } from '../pages/admin/AdminAnnouncementsPage';
+import { AdminSupportPage } from '../pages/admin/AdminSupportPage';
+import { AdminReviewsPage } from '../pages/admin/AdminReviewsPage';
+import { AdminIntegrationsPage } from '../pages/admin/AdminIntegrationsPage';
+import { AdminProfilePage } from '../pages/admin/AdminProfilePage';
 
 // Helper to determine a user's isolated role dashboard
-const getRoleDashboard = (role?: string) => {
+export const getRoleDashboard = (role?: string) => {
   if (role === 'admin') return '/admin';
   if (role === 'mentor') return '/mentor/dashboard';
   return '/learner/dashboard';
@@ -42,7 +61,7 @@ interface RoleRouteProps {
   children: React.ReactNode;
 }
 
-const RoleRoute: React.FC<RoleRouteProps> = ({ allowedRoles, children }) => {
+export const RoleRoute: React.FC<RoleRouteProps> = ({ allowedRoles, children }) => {
   const { user, loading } = useAuth();
   const location = useLocation();
 
@@ -126,6 +145,14 @@ export const AppRoutes: React.FC = () => {
             </RoleRoute>
           }
         />
+        <Route
+          path="/mentor/availability"
+          element={
+            <RoleRoute allowedRoles={['mentor', 'learner_mentor']}>
+              <MentorAvailabilityPage />
+            </RoleRoute>
+          }
+        />
 
         {/* Learner Isolated Dashboard Route (Learners ONLY) */}
         <Route
@@ -133,6 +160,46 @@ export const AppRoutes: React.FC = () => {
           element={
             <RoleRoute allowedRoles={['learner', 'learner_mentor']}>
               <LearnerDashboardPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="/my-learning"
+          element={
+            <RoleRoute allowedRoles={['learner', 'learner_mentor']}>
+              <LearnerMyLearningPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="/skills/:id"
+          element={
+            <RoleRoute allowedRoles={['learner', 'learner_mentor']}>
+              <LearnerSkillDetailsPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="/mentors/:id"
+          element={
+            <RoleRoute allowedRoles={['learner', 'learner_mentor']}>
+              <LearnerMentorDetailsPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="/my-sessions/:id"
+          element={
+            <RoleRoute allowedRoles={['learner', 'learner_mentor']}>
+              <LearnerSessionDetailsPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="/exchange-requests/:id"
+          element={
+            <RoleRoute allowedRoles={['learner', 'learner_mentor']}>
+              <LearnerExchangeDetailsPage />
             </RoleRoute>
           }
         />
@@ -163,8 +230,21 @@ export const AppRoutes: React.FC = () => {
         <Route path="/admin/users" element={<UserManagementPage />} />
         <Route path="/admin/analytics" element={<PlatformAnalyticsPage />} />
         <Route path="/admin/moderation" element={<AdminModerationPage />} />
+        <Route path="/admin/reports" element={<AdminReportsPage />} />
         <Route path="/admin/settings" element={<AdminSettingsPage />} />
         <Route path="/admin/audit-logs" element={<AdminAuditLogsPage />} />
+        <Route path="/admin/notifications" element={<AdminNotificationsPage />} />
+        <Route path="/admin/help" element={<AdminHelpPage />} />
+        <Route path="/admin/health" element={<AdminSystemHealthPage />} />
+        <Route path="/admin/verifications" element={<AdminVerificationsPage />} />
+        <Route path="/admin/roles" element={<AdminRolesPage />} />
+        <Route path="/admin/events" element={<AdminEventsPage />} />
+        <Route path="/admin/credits" element={<AdminCreditsLedgerPage />} />
+        <Route path="/admin/announcements" element={<AdminAnnouncementsPage />} />
+        <Route path="/admin/support" element={<AdminSupportPage />} />
+        <Route path="/admin/reviews" element={<AdminReviewsPage />} />
+        <Route path="/admin/integrations" element={<AdminIntegrationsPage />} />
+        <Route path="/admin/profile" element={<AdminProfilePage />} />
       </Route>
 
       {/* Catch-all: Route unrecognized paths to Role Dashboard or Home */}

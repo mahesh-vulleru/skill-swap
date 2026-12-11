@@ -1,8 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import {
-  Star,
-  ArrowUpRight,
-} from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Star, ArrowUpRight } from 'lucide-react';
 import {
   AreaChart,
   Area,
@@ -12,32 +9,50 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts';
-import { Header } from '../../components/layout/Header';
+import { AdminHeader } from '../../components/layout/AdminHeader';
 import { Card } from '../../components/common/Card';
 import { Badge } from '../../components/common/Badge';
 import { SkeletonStat } from '../../components/common/Skeleton';
 import { Breadcrumbs } from '../../components/common/Breadcrumbs';
+import {
+  AnalyticsTimeRange,
+  PlatformAnalyticsCard,
+} from '../../components/admin/PlatformAnalyticsCard';
 import { api } from '../../services/api';
 import { IAnalyticsData } from '../../types';
 
 export const PlatformAnalyticsPage: React.FC = () => {
   const [data, setData] = useState<IAnalyticsData | null>(null);
+  const [range, setRange] = useState<AnalyticsTimeRange>('30D');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    api.get('/analytics/platform')
-      .then((res) => {
-        if (res.data?.success) {
-          setData(res.data);
-        }
-      })
-      .catch(console.error)
-      .finally(() => setLoading(false));
+  const fetchAnalytics = useCallback(async (selectedRange: AnalyticsTimeRange) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await api.get('/analytics/platform', {
+        params: { range: selectedRange.toLowerCase() },
+      });
+      if (res.data?.success) {
+        setData(res.data);
+      } else {
+        setError(res.data?.message || 'Failed to load platform analytics.');
+      }
+    } catch (err: any) {
+      setError(err?.response?.data?.message || err?.message || 'Failed to load platform analytics.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
+  useEffect(() => {
+    void fetchAnalytics(range);
+  }, [fetchAnalytics, range]);
+
   return (
-    <div className="min-h-screen bg-cream-100 flex flex-col">
-      <Header
+    <div className="min-h-screen bg-[#FAF6EF] flex flex-col">
+      <AdminHeader
         title="Platform Analytics & Performance"
         subtitle="Deep dive into knowledge swap retention, credit liquidity, and curriculum demand"
       />
@@ -63,9 +78,9 @@ export const PlatformAnalyticsPage: React.FC = () => {
             <Card className="p-5">
               <span className="text-xs font-bold text-stone-400 uppercase tracking-wide">Total Completed Sessions</span>
               <div className="text-2xl font-extrabold text-stone-900 mt-1 font-['Plus_Jakarta_Sans'] flex items-center justify-between">
-                <span>{data?.stats?.completedSessions || 1}</span>
+                <span>{data?.stats?.completedSessions ?? 0}</span>
                 <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full flex items-center">
-                  <ArrowUpRight className="w-3.5 h-3.5" /> +24% MoM
+                  <ArrowUpRight className="w-3.5 h-3.5" /> Verified
                 </span>
               </div>
               <p className="text-[11px] text-stone-400 mt-2">Zero drop-off rate</p>
@@ -74,7 +89,7 @@ export const PlatformAnalyticsPage: React.FC = () => {
             <Card className="p-5">
               <span className="text-xs font-bold text-stone-400 uppercase tracking-wide">Avg Satisfaction Score</span>
               <div className="text-2xl font-extrabold text-amber-500 mt-1 font-['Plus_Jakarta_Sans'] flex items-center justify-between">
-                <span>{data?.stats?.avgRating || 4.95} ★</span>
+                <span>{data?.stats?.avgRating ?? 5.0} ★</span>
                 <span className="text-xs font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full">
                   Verified
                 </span>
@@ -85,26 +100,36 @@ export const PlatformAnalyticsPage: React.FC = () => {
             <Card className="p-5">
               <span className="text-xs font-bold text-stone-400 uppercase tracking-wide">Total Skills Catalog</span>
               <div className="text-2xl font-extrabold text-stone-900 mt-1 font-['Plus_Jakarta_Sans'] flex items-center justify-between">
-                <span>{data?.stats?.totalSkills || 6}</span>
+                <span>{data?.stats?.totalSkills ?? 0}</span>
                 <span className="text-xs font-bold text-forest-700 bg-forest-50 px-2 py-0.5 rounded-full">
-                  6 Categories
+                  Active
                 </span>
               </div>
-              <p className="text-[11px] text-stone-400 mt-2">Programming & Design leading</p>
+              <p className="text-[11px] text-stone-400 mt-2">Skills across catalog</p>
             </Card>
 
             <Card className="p-5">
               <span className="text-xs font-bold text-stone-400 uppercase tracking-wide">Credit Circulation</span>
               <div className="text-2xl font-extrabold text-action mt-1 font-['Plus_Jakarta_Sans'] flex items-center justify-between">
-                <span>1,240 CR</span>
+                <span>{data?.stats?.totalCreditsCirculation?.toLocaleString() ?? 0} CR</span>
                 <span className="text-xs font-bold text-orange-600 bg-orange-50 px-2 py-0.5 rounded-full">
-                  High Velocity
+                  In Circulation
                 </span>
               </div>
               <p className="text-[11px] text-stone-400 mt-2">Egalitarian learning economy</p>
             </Card>
           </div>
         )}
+
+        {/* Interactive Live 7D/30D/90D Platform Growth Chart */}
+        <PlatformAnalyticsCard
+          growthSeries={data?.growthSeries}
+          range={range}
+          onRangeChange={(next) => setRange(next)}
+          loading={loading}
+          error={error}
+          onRetry={() => void fetchAnalytics(range)}
+        />
 
         {/* Growth Trends Multi-Chart */}
         <Card className="p-4 sm:p-6">

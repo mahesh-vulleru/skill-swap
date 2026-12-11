@@ -12,6 +12,7 @@ Common error responses across all routes:
 - `401 Unauthorized`: `{ "success": false, "message": "Authentication required. No token provided." }` or `Token has expired` / `Invalid authentication token`
 - `403 Forbidden`: `{ "success": false, "message": "Access forbidden: Requires one of [...] role." }`
 - `404 Not Found`: `{ "success": false, "message": "Cannot <METHOD> <PATH>" }` or resource not found
+- `409 Conflict`: `{ "success": false, "code": "...", "message": "<conflict error>" }` (e.g., overlapping sessions, duplicate reports, or duplicate idempotent credit ledger writes)
 - `500 Internal Server Error`: `{ "success": false, "message": "<error details>" }`
 
 ---
@@ -119,9 +120,9 @@ Common error responses across all routes:
 ## 5. Matching (`/api/matches`)
 
 ### `GET /api/matches`
-- **Auth:** Public / Optional Bearer Token (reads token if present to compute reciprocal matches against the authenticated user)
-- **Query Params:** `?category=...&skill=...`
-- **Response (`200 OK`):** `{ "success": true, "count": 3, "matches": [ { "user": {...}, "matchPercentage": 95, "matchedOfferSkill": "...", "matchedWantedSkill": "...", "matchType": "..." } ] }`
+- **Auth:** Public / Optional Bearer Token (`optionalAuthenticate` middleware extracts `req.user` when a valid active Bearer token is provided; missing, expired, or invalid tokens do not block public callers).
+- **Scoring:** Computes deterministic weighted compatibility (`50%` reciprocal skill fit, `25%` category relevance, `15%` reputation, `10%` timezone-aware availability overlap) when authenticated.
+- **Response (`200 OK`):** `{ "success": true, "count": 3, "matches": [ { "user": {...}, "matchPercentage": 95, "matchedOfferSkill": "...", "matchedWantedSkill": "...", "matchType": "Best Match" | "Nearby" | "Same Interests", "scoreBreakdown": { "reciprocal": 50, "category": 25, "reputation": 10, "availability": 10 } } ] }`
 
 ---
 
@@ -163,15 +164,19 @@ All `/api/sessions` routes require Bearer Token authentication.
 
 ### `POST /api/sessions`
 - **Auth:** Bearer Token required
-- **Request Body:** `{ "partnerId": "string", "skill": "string", "topic": "string", "date": "YYYY-MM-DD", "time": "HH:MM", "durationMinutes"?: 60, "mode"?: "Google Meet" | "Zoom" | "SkillSwap Live Video", "notes"?: "string", "exchangeId"?: "string" }`
-- **Guardrails:** Cannot schedule a session with yourself (`400`).
-- **Response (`201 Created`):** `{ "success": true, "message": "Session scheduled successfully!", "session": { ... } }`
+- **Request Body:** `{ "partnerId": "string", "skill": "string", "topic": "string", "date": "YYYY-MM-DD", "time": "HH:MM", "durationMinutes"?: 60, "timezone"?: "UTC", "enforceAvailability"?: boolean, "mode"?: "Google Meet" | "Zoom" | "SkillSwap Live Video", "notes"?: "string", "exchangeId"?: "string" }`
+- **Guardrails:**
+  - Cannot schedule a session with yourself (`400`).
+  - Validates `date`, `time`, `durationMinutes` (`1..480`), and optional `enforceAvailability` (`400`).
+  - Concurrency-safe booking (`bookSessionAtomically`) blocks overlapping `upcoming`/`ongoing` UTC intervals for **both** mentor and learner across all `exchangeId`s.
+- **Conflict Response (`409 Conflict`):** `{ "success": false, "code": "SESSION_CONFLICT", "message": "...", "conflict": { "conflictingSessionId": "...", "conflictingParticipants": ["mentor" | "learner"], "requestedWindowUtc": { "start": "...", "end": "..." }, "existingWindowUtc": { "start": "...", "end": "..." } } }`
+- **Response (`201 Created`):** `{ "success": true, "message": "Session scheduled successfully!", "session": { ... }, "availabilityCheck": { ... } }`
 
 ### `PUT /api/sessions/:id/status`
 - **Auth:** Bearer Token required
 - **Request Body:** `{ "status": "upcoming" | "ongoing" | "completed" | "cancelled" }`
-- **Guardrails:** Only participants (`mentor` or `learner`) or `admin` can update (`403`). Cannot complete a `cancelled` session (`400`) or re-complete an already `completed` session (`400`).
-- **Side Effects on `completed`:** Awards `+10` credits and `+15` reputation to `mentor`, `+5` reputation to `learner`, creates a `CreditTransaction`, and sends notifications.
+- **Guardrails:** Only participants (`mentor` or `learner`) or `admin` can update (`403`). Cannot complete a `cancelled` session (`400`) or re-complete an already `completed` session (`400`). Reactivating a `cancelled` session into `upcoming`/`ongoing` re-validates participant conflicts (`409 Conflict`).
+- **Side Effects on `completed`:** Runs atomically and idempotently (`completeSessionAtomically`): awards `+10` credits (configurable via `PlatformSettings`) and `+15` reputation to `mentor`, `+5` reputation to `learner`, creates a `CreditTransaction` (`referenceId: sessionId`, `idempotencyKey`), and sends notifications (`409 Conflict` if duplicate ledger entry exists).
 - **Response (`200 OK`):** `{ "success": true, "message": "Session status updated to <status>!", "session": { ... } }`
 
 ---
@@ -232,8 +237,9 @@ All `/api/credits` routes require Bearer Token authentication.
 
 ### `POST /api/credits/redeem`
 - **Auth:** Bearer Token required
-- **Request Body:** `{ "perkName": "string", "cost": number }`
-- **Guardrails:** Rejects if `user.credits < cost` (`400`).
+- **Headers (Optional):** `Idempotency-Key: <string>`
+- **Request Body:** `{ "perkName": "string", "cost": number, "referenceId"?: "string", "idempotencyKey"?: "string" }`
+- **Guardrails:** Validates non-empty `perkName` and positive `cost` (`400`). Performs atomic conditional debit (`credits >= cost`, `400` if insufficient) and rolls back on ledger error (`409` on duplicate `idempotencyKey`).
 - **Response (`200 OK`):** `{ "success": true, "message": "Successfully redeemed '<perkName>'!", "credits": 70, "badges": [ ... ] }`
 
 ---
@@ -290,7 +296,53 @@ All `/api/admin` routes require Bearer Token authentication and `requireRole(['a
 
 ### `DELETE /api/admin/users/:id`
 - **Auth:** Bearer Token (`admin` only)
-- **Response (`200 OK`):** `{ "success": true, "message": "User deleted from platform." }`
+- **Response (`200 OK`):** `{ "success": true, "message": "User deleted successfully." }`
 - **Common Errors:** `404` (user not found).
 
-> **Note on Planned Admin APIs:** Endpoints for `/api/admin/moderation`, `/api/admin/settings`, and `/api/admin/audit-logs` are **not yet implemented** in the backend (their frontend pages are currently Phase 4 UI scaffolds).
+### `GET /api/admin/moderation`
+- **Auth:** Bearer Token (`admin` only)
+- **Query Params:** `?status=pending|resolved|dismissed|all`
+- **Response (`200 OK`):** `{ "success": true, "count": ..., "reports": [ ... ] }` (sorted descending by `createdAt`, with populated `reporter` and `reportedUser` details).
+
+### `PUT /api/admin/moderation/:id`
+- **Auth:** Bearer Token (`admin` only)
+- **Request Body:** `{ "status"?: "pending" | "resolved" | "dismissed", "resolutionNotes"?: "string" }`
+- **Guardrails:** Validates ObjectId (`400`), validates `status` enum and `resolutionNotes` type (`400`), and requires at least one field (`400`).
+- **Response (`200 OK`):** `{ "success": true, "message": "Moderation report updated successfully.", "report": { ... } }`
+- **Common Errors:** `404` (moderation report not found).
+
+### `GET /api/admin/reports` (and `GET /api/reports`)
+- **Auth:** Bearer Token (`admin` only)
+- **Query Params:** `?status=pending|under_review|resolved|dismissed|all&targetType=user|session|message|all&reason=...&search=...&page=1&limit=20`
+- **Response (`200 OK`):** `{ "success": true, "count": ..., "total": ..., "page": 1, "totalPages": 1, "countsByStatus": { pending, under_review, resolved, dismissed, total }, "reports": [ ... ] }`
+
+### `PUT /api/admin/reports/:id` / `PATCH /api/admin/reports/:id` (and `/api/reports/:id`)
+- **Auth:** Bearer Token (`admin` only)
+- **Request Body:** `{ "status"?: "under_review" | "resolved" | "dismissed", "resolutionNotes"?: "string" }`
+- **Guardrails:** Validates ObjectId (`400`), disallows modifying already `resolved`/`dismissed` reports (`400`), and requires non-empty `resolutionNotes` when resolving or dismissing (`400`).
+- **Response (`200 OK`):** `{ "success": true, "message": "Report updated to '<status>'.", "report": { ... } }`
+
+### `GET /api/admin/settings`
+- **Auth:** Bearer Token (`admin` only)
+- **Response (`200 OK`):** `{ "success": true, "settings": { welcomeCredits, sessionTeachingCredits, reviewBonusCredits, defaultMeetingMode, maintenanceMode, maintenanceMessage, updatedBy, updatedAt }, "runtimeInfo": { jwtExpiresIn, environment }, "constraints": { ... } }`
+
+### `PUT /api/admin/settings`
+- **Auth:** Bearer Token (`admin` only)
+- **Request Body:** `{ "welcomeCredits"?: number, "sessionTeachingCredits"?: number, "reviewBonusCredits"?: number, "defaultMeetingMode"?: "Google Meet" | "Zoom" | "SkillSwap Live Video", "maintenanceMode"?: boolean, "maintenanceMessage"?: "string" }`
+- **Guardrails:** Validates numeric bounds and requires `maintenanceMessage` (>= 5 chars) when `maintenanceMode` is `true` (`400`).
+- **Response (`200 OK`):** `{ "success": true, "message": "Platform settings updated successfully.", "settings": { ... }, "runtimeInfo": { ... }, "constraints": { ... } }`
+
+### `GET /api/admin/audit-logs`
+- **Auth:** Bearer Token (`admin` only)
+- **Query Params:** `?page=1&limit=20&category=user_management|moderation|settings|security|system|all&action=...&search=...`
+- **Response (`200 OK`):** `{ "success": true, "logs": [ ... ], "total": ..., "page": 1, "limit": 20, "totalPages": 1 }` (sorted descending by `createdAt`, with populated `actor` name/email/role).
+
+---
+
+## 14. User Reports (`/api/reports`)
+
+### `POST /api/reports`
+- **Auth:** Bearer Token required (any active user)
+- **Request Body:** `{ "targetType": "user" | "session" | "message", "targetId": "<ObjectId>", "reason": "harassment" | "spam" | "inappropriate_content" | "no_show" | "scam" | "safety_concern" | "other", "details"?: "string" }`
+- **Guardrails:** Blocks self-reports (`400`), restricts session/message reports to participants (`403`), requires `details` (>= 5 chars) for `"other"` (`400`), and prevents duplicate open reports (`409 Conflict`).
+- **Response (`201 Created`):** `{ "success": true, "message": "Report submitted successfully. Our moderation team will review it.", "report": { ... } }`

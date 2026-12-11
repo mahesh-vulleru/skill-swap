@@ -2,15 +2,25 @@ import { Response } from 'express';
 import { CreditTransaction } from '../models/CreditTransaction';
 import { User } from '../models/User';
 import { AuthRequest } from '../middleware/authMiddleware';
+import { LedgerError, redeemCreditsAtomically } from '../services/creditLedgerService';
+import { createAndEmitNotification } from '../services/notificationService';
+import { PERK_CATALOG } from '../utils/security';
+import { isInMemoryMode } from '../config/db';
+import { getMemoryCredits } from '../config/memoryStore';
 
 export const getBalance = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const userId = req.user?._id;
+    if (isInMemoryMode()) {
+      const data = getMemoryCredits(String(userId));
+      res.status(200).json({ success: true, ...data });
+      return;
+    }
     const user = await User.findById(userId).select('credits reputationScore badges');
     const transactions = await CreditTransaction.find({ user: userId }).sort({ createdAt: -1 });
 
     const totalEarned = transactions
-      .filter((t) => t.type === 'earned' || t.type === 'bonus')
+      .filter((t) => t.type === 'earned' || t.type === 'bonus' || t.type === 'refund')
       .reduce((sum, t) => sum + t.amount, 0);
 
     const totalSpent = transactions
@@ -34,40 +44,57 @@ export const getBalance = async (req: AuthRequest, res: Response): Promise<void>
 export const redeemCredits = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const userId = req.user?._id;
-    const { perkName, cost } = req.body;
-
-    const user = await User.findById(userId);
-    if (!user) {
-      res.status(404).json({ success: false, message: 'User not found.' });
+    if (!userId) {
+      res.status(401).json({ success: false, message: 'Authentication required.' });
       return;
     }
 
-    if (user.credits < cost) {
-      res.status(400).json({ success: false, message: 'Insufficient credit balance.' });
+    const { perkName, referenceId, idempotencyKey } = req.body;
+    if (typeof perkName !== 'string' || !PERK_CATALOG[perkName.trim()]) {
+      res.status(400).json({ success: false, message: 'Invalid perk name.' });
       return;
     }
 
-    user.credits -= cost;
-    if (perkName === 'Verified Mentor Badge' && !user.badges.includes('Verified Mentor')) {
-      user.badges.push('Verified Mentor');
-    }
-    await user.save();
+    const perk = PERK_CATALOG[perkName.trim()];
+    const headerIdempotencyKey = req.headers['idempotency-key'];
+    const resolvedIdempotencyKey =
+      typeof idempotencyKey === 'string'
+        ? idempotencyKey
+        : typeof headerIdempotencyKey === 'string'
+        ? headerIdempotencyKey
+        : undefined;
 
-    await CreditTransaction.create({
+    const result = await redeemCreditsAtomically({
+      userId: String(userId),
+      perkName: perk.title,
+      cost: perk.cost,
+      referenceId: typeof referenceId === 'string' ? referenceId : undefined,
+      idempotencyKey: resolvedIdempotencyKey,
+    });
+
+    await createAndEmitNotification({
       user: userId,
-      amount: cost,
-      type: 'spent',
-      description: `Redeemed reward: ${perkName}`,
+      title: 'Perk Redeemed',
+      message: `Successfully redeemed '${perk.title}' for ${perk.cost} credits.`,
+      type: 'credits_awarded',
+      link: '/credits',
     });
 
     res.status(200).json({
       success: true,
-      message: `Successfully redeemed '${perkName}'!`,
-      credits: user.credits,
-      badges: user.badges,
+      message: `Successfully redeemed '${perk.title}'!`,
+      credits: result.credits,
+      badges: result.badges,
     });
   } catch (error: any) {
+    if (error instanceof LedgerError) {
+      res.status(error.statusCode).json({
+        success: false,
+        code: error.code,
+        message: error.message,
+      });
+      return;
+    }
     res.status(500).json({ success: false, message: error.message || 'Error redeeming credits.' });
   }
 };
-
