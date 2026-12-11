@@ -71,6 +71,7 @@ Traditional online learning platforms and 1-on-1 mentorship marketplaces are oft
 - **Session Scheduling & Completion:** Schedule 1-on-1 sessions with generated meeting links, participant-only status updates, and automated `+10` mentor credit awards.
 - **Real-Time Messaging & Notifications:** Persistent MongoDB chat + Socket.IO real-time messaging (`join_room`, `send_message`, `receive_message`, `typing`) and in-app notifications.
 - **Reviews & Credit Ledger:** 1–5 star session-linked reviews, duplicate-review prevention, `+2` reviewer bonus credits, and credit redemption (`POST /api/credits/redeem`).
+- **Admin Credits Ledger (`/admin/credits`):** Review credit transactions, escrow holds, and manual balance adjustments from the admin workspace.
 
 ### Scaffolded / Planned (Not Yet Backed by Database Persistence)
 - **Admin Moderation Queue (`/admin/moderation`):** UI scaffolded; backend report/dispute APIs are planned for Phase 4.
